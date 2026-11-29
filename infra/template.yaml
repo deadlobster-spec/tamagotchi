@@ -411,7 +411,7 @@ Resources:
         IncludeExecutionData: false
         Destinations:
           - CloudWatchLogsLogGroup:
-              LogGroupArn: !Sub "${StateMachineLogGroup.Arn}:*"
+              LogGroupArn: !GetAtt StateMachineLogGroup.Arn
 
   StateMachineLogGroup:
     Type: AWS::Logs::LogGroup
