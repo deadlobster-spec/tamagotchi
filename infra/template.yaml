@@ -207,6 +207,22 @@ Resources:
                   - !GetAtt HandleDeathFunction.Arn
                   - !GetAtt HandleRevivalFunction.Arn
                   - !GetAtt NotifierFunction.Arn
+        # CloudWatch Logs delivery permissions for Step Functions logging
+        - PolicyName: CloudWatchLogsDelivery
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogDelivery
+                  - logs:GetLogDelivery
+                  - logs:UpdateLogDelivery
+                  - logs:DeleteLogDelivery
+                  - logs:ListLogDeliveries
+                  - logs:PutResourcePolicy
+                  - logs:DescribeResourcePolicies
+                  - logs:DescribeLogGroups
+                Resource: "*"
 
   EventBridgeRole:
     Type: AWS::IAM::Role
@@ -372,10 +388,10 @@ Resources:
       State: ENABLED
 
   # ============================================================
-  # Step Functions State Machine
+  # Step Functions State Machine (SAM resource for DefinitionUri/DefinitionSubstitutions support)
   # ============================================================
   PetLifecycleStateMachine:
-    Type: AWS::StepFunctions::StateMachine
+    Type: AWS::Serverless::StateMachine
     Properties:
       StateMachineName: !Sub "${AWS::StackName}-pet-lifecycle"
       DefinitionUri: ../src/state_machine.asl.json
@@ -389,13 +405,13 @@ Resources:
         PetTableName: !Ref PetTable
         PetId: !Ref PetId
       RoleArn: !GetAtt StepFunctionsRole.Arn
-      Type: STANDARD
+      StateMachineType: STANDARD
       LoggingConfiguration:
         Level: ERROR
         IncludeExecutionData: false
         Destinations:
           - CloudWatchLogsLogGroup:
-              LogGroupArn: !GetAtt StateMachineLogGroup.Arn
+              LogGroupArn: !Sub "${StateMachineLogGroup.Arn}:*"
 
   StateMachineLogGroup:
     Type: AWS::Logs::LogGroup
