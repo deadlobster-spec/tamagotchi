@@ -1,0 +1,447 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Serverless Tamagotchi - Production-grade virtual pet on AWS Free Tier
+
+Parameters:
+  PetName:
+    Type: String
+    Default: "Tamagotchi"
+    Description: Name of your virtual pet
+    MinLength: 1
+    MaxLength: 50
+  AlertEmail:
+    Type: String
+    Default: ""
+    Description: Email address for SNS alerts (leave empty to disable email alerts)
+    AllowedPattern: "^$|^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$"
+  SlackWebhookUrl:
+    Type: String
+    Default: ""
+    Description: Slack Incoming Webhook URL for alerts (leave empty to disable)
+    NoEcho: true
+  TickRateMinutes:
+    Type: Number
+    Default: 15
+    Description: EventBridge schedule rate in minutes (minimum 1, Free Tier friendly)
+    MinValue: 1
+    MaxValue: 60
+  PetId:
+    Type: String
+    Default: "tamagotchi-1"
+    Description: Unique pet identifier (enables multi-pet support)
+    MinLength: 1
+    MaxLength: 100
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 30
+    MemorySize: 128
+    Architectures:
+      - x86_64
+    Environment:
+      Variables:
+        PET_TABLE_NAME: !Ref PetTable
+        PET_ID: !Ref PetId
+        ALERT_EMAIL: !Ref AlertEmail
+        SLACK_WEBHOOK_URL: !Ref SlackWebhookUrl
+        SNS_TOPIC_ARN: !Ref AlertTopic
+        STATE_MACHINE_ARN: !Ref PetLifecycleStateMachine
+    LoggingConfig:
+      LogFormat: JSON
+      ApplicationLogLevel: INFO
+      SystemLogLevel: WARN
+    Tracing: Active
+
+Resources:
+  # ============================================================
+  # DynamoDB Table - Single item design with optimistic locking
+  # ============================================================
+  PetTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "tamagotchi-pet-${AWS::StackName}"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pet_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pet_id
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: false
+      Tags:
+        - Key: Project
+          Value: tamagotchi
+
+  # ============================================================
+  # SNS Topic for Alerts
+  # ============================================================
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "tamagotchi-alerts-${AWS::StackName}"
+      DisplayName: "Tamagotchi Alerts"
+      Tags:
+        - Key: Project
+          Value: tamagotchi
+
+  AlertTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics:
+        - !Ref AlertTopic
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowPublishFromLambda
+            Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref AlertTopic
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+
+  # Email subscription (conditional)
+  EmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail
+    Properties:
+      TopicArn: !Ref AlertTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  # ============================================================
+  # IAM Roles - Least privilege
+  # ============================================================
+  LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "tamagotchi-lambda-role-${AWS::StackName}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: DynamoDBAccess
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:DeleteItem
+                  - dynamodb:ConditionCheckItem
+                Resource: !GetAtt PetTable.Arn
+        - PolicyName: SNSPublish
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: sns:Publish
+                Resource: !Ref AlertTopic
+        - PolicyName: StepFunctionsAccess
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - states:StartExecution
+                  - states:DescribeExecution
+                Resource: !Ref PetLifecycleStateMachine
+
+  StepFunctionsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "tamagotchi-stepfunctions-role-${AWS::StackName}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: states.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: LambdaInvoke
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource:
+                  - !GetAtt EvolveStageFunction.Arn
+                  - !GetAtt CheckMilestonesFunction.Arn
+                  - !GetAtt HandleDeathFunction.Arn
+                  - !GetAtt HandleRevivalFunction.Arn
+        - PolicyName: SNSPublish
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: sns:Publish
+                Resource: !Ref AlertTopic
+        - PolicyName: DynamoDBAccess
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:UpdateItem
+                Resource: !GetAtt PetTable.Arn
+
+  EventBridgeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "tamagotchi-eventbridge-role-${AWS::StackName}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: LambdaInvoke
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt TickFunction.Arn
+
+  # ============================================================
+  # Lambda Functions
+  # ============================================================
+  TickFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "tamagotchi-tick-${AWS::StackName}"
+      CodeUri: ../src/
+      Handler: tick.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Description: "Scheduled tick handler - decays stats, rolls chaos events, checks death"
+      Environment:
+        Variables:
+          CHAOS_PROBABILITY: "0.075"  # 7.5% chance per tick
+
+  InteractFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "tamagotchi-interact-${AWS::StackName}"
+      CodeUri: ../src/
+      Handler: interact.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Description: "API Gateway handler - feed, play, medicate, revive, get state"
+
+  EvolveStageFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "tamagotchi-evolve-${AWS::StackName}"
+      CodeUri: ../src/
+      Handler: lifecycle.evolve_stage_handler
+      Role: !GetAtt StepFunctionsRole.Arn
+      Description: "Step Functions task - handles stage evolution"
+
+  CheckMilestonesFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "tamagotchi-milestones-${AWS::StackName}"
+      CodeUri: ../src/
+      Handler: lifecycle.check_milestones_handler
+      Role: !GetAtt StepFunctionsRole.Arn
+      Description: "Step Functions task - checks and unlocks achievements"
+
+  HandleDeathFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "tamagotchi-death-${AWS::StackName}"
+      CodeUri: ../src/
+      Handler: lifecycle.handle_death_handler
+      Role: !GetAtt StepFunctionsRole.Arn
+      Description: "Step Functions task - handles pet death"
+
+  HandleRevivalFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "tamagotchi-revival-${AWS::StackName}"
+      CodeUri: ../src/
+      Handler: lifecycle.handle_revival_handler
+      Role: !GetAtt StepFunctionsRole.Arn
+      Description: "Step Functions task - handles pet revival"
+
+  NotifierFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "tamagotchi-notifier-${AWS::StackName}"
+      CodeUri: ../src/
+      Handler: notifier.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Description: "Sends notifications via SNS and Slack webhook"
+
+  # ============================================================
+  # API Gateway HTTP API
+  # ============================================================
+  ApiGateway:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      Name: !Sub "tamagotchi-api-${AWS::StackName}"
+      Description: "Tamagotchi REST API with CORS"
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+        MaxAge: 86400
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 100
+        ThrottlingRateLimit: 50
+      StageVariables:
+        petId: !Ref PetId
+
+  # API Routes
+  GetStateRoute:
+    Type: AWS::Serverless::HttpApiRoute
+    Properties:
+      ApiId: !Ref ApiGateway
+      RouteKey: "GET /state"
+      Target: !Sub "integrations/${InteractFunction}"
+      AuthorizationType: NONE
+
+  FeedRoute:
+    Type: AWS::Serverless::HttpApiRoute
+    Properties:
+      ApiId: !Ref ApiGateway
+      RouteKey: "POST /feed"
+      Target: !Sub "integrations/${InteractFunction}"
+      AuthorizationType: NONE
+
+  PlayRoute:
+    Type: AWS::Serverless::HttpApiRoute
+    Properties:
+      ApiId: !Ref ApiGateway
+      RouteKey: "POST /play"
+      Target: !Sub "integrations/${InteractFunction}"
+      AuthorizationType: NONE
+
+  MedicateRoute:
+    Type: AWS::Serverless::HttpApiRoute
+    Properties:
+      ApiId: !Ref ApiGateway
+      RouteKey: "POST /medicate"
+      Target: !Sub "integrations/${InteractFunction}"
+      AuthorizationType: NONE
+
+  ReviveRoute:
+    Type: AWS::Serverless::HttpApiRoute
+    Properties:
+      ApiId: !Ref ApiGateway
+      RouteKey: "POST /revive"
+      Target: !Sub "integrations/${InteractFunction}"
+      AuthorizationType: NONE
+
+  # Lambda Integration for API Gateway
+  InteractFunctionPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref InteractFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*"
+
+  # ============================================================
+  # EventBridge Schedule for Tick Function
+  # ============================================================
+  TickSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: !Sub "tamagotchi-tick-schedule-${AWS::StackName}"
+      Description: "Triggers pet stat decay every N minutes"
+      ScheduleExpression: !Sub "rate(${TickRateMinutes} minutes)"
+      FlexibleTimeWindow:
+        Mode: FLEXIBLE
+        MaximumWindowInMinutes: 5
+      Target:
+        Arn: !GetAtt TickFunction.Arn
+        RoleArn: !GetAtt EventBridgeRole.Arn
+        Input: '{"source": "eventbridge-scheduler"}'
+      State: ENABLED
+
+  # ============================================================
+  # Step Functions State Machine
+  # ============================================================
+  PetLifecycleStateMachine:
+    Type: AWS::StepFunctions::StateMachine
+    Properties:
+      StateMachineName: !Sub "tamagotchi-lifecycle-${AWS::StackName}"
+      DefinitionUri: ../src/state_machine.asl.json
+      DefinitionSubstitutions:
+        EvolveStageFunctionArn: !GetAtt EvolveStageFunction.Arn
+        CheckMilestonesFunctionArn: !GetAtt CheckMilestonesFunction.Arn
+        HandleDeathFunctionArn: !GetAtt HandleDeathFunction.Arn
+        HandleRevivalFunctionArn: !GetAtt HandleRevivalFunction.Arn
+        NotifierFunctionArn: !GetAtt NotifierFunction.Arn
+        AlertTopicArn: !Ref AlertTopic
+        PetTableName: !Ref PetTable
+        PetId: !Ref PetId
+      RoleArn: !GetAtt StepFunctionsRole.Arn
+      Type: STANDARD
+      LoggingConfiguration:
+        Level: ERROR
+        IncludeExecutionData: false
+        Destinations:
+          - CloudWatchLogsLogGroup:
+              LogGroupArn: !GetAtt StateMachineLogGroup.Arn
+
+  StateMachineLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/vendedlogs/states/tamagotchi-lifecycle-${AWS::StackName}"
+      RetentionInDays: 7
+
+  # ============================================================
+  # Conditions
+  # ============================================================
+Conditions:
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
+
+Outputs:
+  ApiUrl:
+    Description: "API Gateway endpoint URL"
+    Value: !Sub "https://${ApiGateway}.execute-api.${AWS::Region}.amazonaws.com"
+    Export:
+      Name: !Sub "${AWS::StackName}-ApiUrl"
+
+  PetTableName:
+    Description: "DynamoDB table name"
+    Value: !Ref PetTable
+    Export:
+      Name: !Sub "${AWS::StackName}-PetTableName"
+
+  StateMachineArn:
+    Description: "Step Functions state machine ARN"
+    Value: !Ref PetLifecycleStateMachine
+    Export:
+      Name: !Sub "${AWS::StackName}-StateMachineArn"
+
+  AlertTopicArn:
+    Description: "SNS topic ARN for alerts"
+    Value: !Ref AlertTopic
+    Export:
+      Name: !Sub "${AWS::StackName}-AlertTopicArn"

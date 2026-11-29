@@ -1,0 +1,260 @@
+{
+  "Comment": "Tamagotchi Pet Lifecycle State Machine",
+  "StartAt": "DetermineTrigger",
+  "TimeoutSeconds": 300,
+  "Version": "1.0",
+  "States": {
+    "DetermineTrigger": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.trigger.died",
+          "BooleanEquals": true,
+          "Next": "HandleDeath"
+        },
+        {
+          "Variable": "$.trigger.revival",
+          "BooleanEquals": true,
+          "Next": "HandleRevival"
+        },
+        {
+          "Variable": "$.trigger.evolved",
+          "BooleanEquals": true,
+          "Next": "EvolveStage"
+        },
+        {
+          "Variable": "$.trigger.got_sick",
+          "BooleanEquals": true,
+          "Next": "NotifySickness"
+        }
+      ],
+      "Default": "CheckMilestones"
+    },
+    "HandleDeath": {
+      "Type": "Task",
+      "Resource": "${HandleDeathFunctionArn}",
+      "Parameters": {
+        "pet_id": "$.pet_id"
+      },
+      "Next": "NotifyDeath",
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "Next": "DeathError",
+          "ResultPath": "$.error"
+        }
+      ]
+    },
+    "NotifyDeath": {
+      "Type": "Task",
+      "Resource": "${NotifierFunctionArn}",
+      "Parameters": {
+        "type": "death",
+        "title": "Tamagotchi: Pet Deceased",
+        "message": "Your pet has passed away.",
+        "pet_state": {
+          "name": "$.pet_state.name",
+          "stage": "$.pet_state.stage",
+          "age_ticks": "$.pet_state.age_ticks"
+        }
+      },
+      "Next": "CheckMilestones",
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "Next": "NotifyDeathError",
+          "ResultPath": "$.error"
+        }
+      ]
+    },
+    "HandleRevival": {
+      "Type": "Task",
+      "Resource": "${HandleRevivalFunctionArn}",
+      "Parameters": {
+        "pet_id": "$.pet_id"
+      },
+      "Next": "NotifyRevival",
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "Next": "RevivalError",
+          "ResultPath": "$.error"
+        }
+      ]
+    },
+    "NotifyRevival": {
+      "Type": "Task",
+      "Resource": "${NotifierFunctionArn}",
+      "Parameters": {
+        "type": "revival",
+        "title": "Tamagotchi: Pet Revived",
+        "message": "Your pet has been revived!",
+        "pet_state": {
+          "name": "$.pet_state.name",
+          "stage": "egg"
+        }
+      },
+      "Next": "CheckMilestones",
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "Next": "NotifyRevivalError",
+          "ResultPath": "$.error"
+        }
+      ]
+    },
+    "EvolveStage": {
+      "Type": "Task",
+      "Resource": "${EvolveStageFunctionArn}",
+      "Parameters": {
+        "pet_id": "$.pet_id"
+      },
+      "Next": "NotifyEvolution",
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "Next": "EvolutionError",
+          "ResultPath": "$.error"
+        }
+      ]
+    },
+    "NotifyEvolution": {
+      "Type": "Task",
+      "Resource": "${NotifierFunctionArn}",
+      "Parameters": {
+        "type": "evolution",
+        "title": "Tamagotchi: Evolution!",
+        "message": "Your pet has evolved!",
+        "pet_state": {
+          "name": "$.pet_state.name",
+          "stage": "$.pet_state.stage"
+        }
+      },
+      "Next": "CheckMilestones",
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "Next": "NotifyEvolutionError",
+          "ResultPath": "$.error"
+        }
+      ]
+    },
+    "NotifySickness": {
+      "Type": "Task",
+      "Resource": "${NotifierFunctionArn}",
+      "Parameters": {
+        "type": "warning",
+        "title": "Tamagotchi: Pet Sick",
+        "message": "Your pet has fallen ill!",
+        "pet_state": {
+          "name": "$.pet_state.name",
+          "stage": "$.pet_state.stage",
+          "is_sick": true,
+          "illness_type": "$.pet_state.illness_type"
+        }
+      },
+      "Next": "CheckMilestones",
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "Next": "NotifySicknessError",
+          "ResultPath": "$.error"
+        }
+      ]
+    },
+    "CheckMilestones": {
+      "Type": "Task",
+      "Resource": "${CheckMilestonesFunctionArn}",
+      "Parameters": {
+        "pet_id": "$.pet_id"
+      },
+      "Next": "Done",
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "Next": "MilestonesError",
+          "ResultPath": "$.error"
+        }
+      ]
+    },
+    "Done": {
+      "Type": "Pass",
+      "Result": {
+        "status": "completed"
+      },
+      "End": true
+    },
+    "DeathError": {
+      "Type": "Pass",
+      "Result": {
+        "status": "error",
+        "step": "HandleDeath",
+        "error": "$.error"
+      },
+      "End": true
+    },
+    "NotifyDeathError": {
+      "Type": "Pass",
+      "Result": {
+        "status": "error",
+        "step": "NotifyDeath",
+        "error": "$.error"
+      },
+      "End": true
+    },
+    "RevivalError": {
+      "Type": "Pass",
+      "Result": {
+        "status": "error",
+        "step": "HandleRevival",
+        "error": "$.error"
+      },
+      "End": true
+    },
+    "NotifyRevivalError": {
+      "Type": "Pass",
+      "Result": {
+        "status": "error",
+        "step": "NotifyRevival",
+        "error": "$.error"
+      },
+      "End": true
+    },
+    "EvolutionError": {
+      "Type": "Pass",
+      "Result": {
+        "status": "error",
+        "step": "EvolveStage",
+        "error": "$.error"
+      },
+      "End": true
+    },
+    "NotifyEvolutionError": {
+      "Type": "Pass",
+      "Result": {
+        "status": "error",
+        "step": "NotifyEvolution",
+        "error": "$.error"
+      },
+      "End": true
+    },
+    "NotifySicknessError": {
+      "Type": "Pass",
+      "Result": {
+        "status": "error",
+        "step": "NotifySickness",
+        "error": "$.error"
+      },
+      "End": true
+    },
+    "MilestonesError": {
+      "Type": "Pass",
+      "Result": {
+        "status": "error",
+        "step": "CheckMilestones",
+        "error": "$.error"
+      },
+      "End": true
+    }
+  }
+}

@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tamagotchi</title>
+  <style>
+    :root {
+      --bg: #1a1a2e;
+      --panel: #16213e;
+      --accent: #e94560;
+      --text: #eaeaea;
+      --text-dim: #888;
+      --bar-bg: #0f0f23;
+      --bar-fill: #e94560;
+      --bar-fill-happy: #4ecdc4;
+      --bar-fill-health: #ffd93d;
+      --border: #2a2a4a;
+      --btn: #2a2a4a;
+      --btn-hover: #3a3a5a;
+      --btn-active: #e94560;
+      --font-mono: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f5f5f0;
+        --panel: #fff;
+        --accent: #c0392b;
+        --text: #2c2c2c;
+        --text-dim: #666;
+        --bar-bg: #eee;
+        --bar-fill: #c0392b;
+        --bar-fill-happy: #16a085;
+        --bar-fill-health: #f39c12;
+        --border: #ddd;
+        --btn: #eee;
+        --btn-hover: #ddd;
+        --btn-active: #c0392b;
+      }
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-mono);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+      line-height: 1.5;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 480px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Header */
+    header {
+      text-align: center;
+      padding: 16px 0;
+    }
+
+    h1 {
+      font-size: clamp(1.5rem, 5vw, 2.5rem);
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      text-transform: uppercase;
+    }
+
+    .subtitle {
+      font-size: 0.75rem;
+      color: var(--text-dim);
+      margin-top: 4px;
+      letter-spacing: 0.05em;
+    }
+
+    /* LCD Screen */
+    .screen {
+      background: var(--panel);
+      border: 4px solid var(--border);
+      border-radius: 8px;
+      padding: 24px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .screen::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.03) 2px,
+        rgba(0,0,0,0.03) 4px
+      );
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .screen.light::before {
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.05) 2px,
+        rgba(0,0,0,0.05) 4px
+      );
+    }
+
+    /* Pet Display */
+    .pet-display {
+      text-align: center;
+      margin-bottom: 20px;
+      min-height: 80px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .pet-emoji {
+      font-size: clamp(48px, 15vw, 80px);
+      line-height: 1;
+      filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
+      transition: transform 0.3s ease;
+    }
+
+    .pet-emoji:hover { transform: scale(1.1) rotate(-3deg); }
+
+    .pet-ascii {
+      font-family: var(--font-mono);
+      font-size: clamp(1.5rem, 4vw, 2.5rem);
+      color: var(--text-dim);
+      line-height: 1;
+    }
+
+    .pet-name {
+      font-size: clamp(1rem, 3vw, 1.5rem);
+      font-weight: 600;
+      letter-spacing: 0.05em;
+    }
+
+    .pet-stage {
+      font-size: 0.75rem;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+
+    /* Status Banner */
+    .status-banner {
+      background: var(--bar-bg);
+      border: 2px solid var(--border);
+      border-radius: 6px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      font-size: 0.85rem;
+      text-align: center;
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.3s ease;
+    }
+
+    .status-banner.warning {
+      border-color: var(--accent);
+      background: rgba(233, 69, 96, 0.1);
+    }
+
+    .status-banner.dead {
+      border-color: #000;
+      background: #000;
+      color: var(--accent);
+    }
+
+    /* Stats Grid */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .stat {
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 6px;
+      padding: 12px 8px;
+      text-align: center;
+    }
+
+    .stat-label {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-dim);
+      margin-bottom: 6px;
+    }
+
+    .stat-bar-container {
+      height: 10px;
+      background: var(--bar-bg);
+      border-radius: 5px;
+      overflow: hidden;
+      margin-bottom: 6px;
+    }
+
+    .stat-bar {
+      height: 100%;
+      border-radius: 5px;
+      transition: width 0.5s ease, background 0.3s ease;
+    }
+
+    .stat-bar.hunger { background: var(--bar-fill); }
+    .stat-bar.happiness { background: var(--bar-fill-happy); }
+    .stat-bar.health { background: var(--bar-fill-health); }
+
+    .stat-value {
+      font-size: 1.1rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat.critical .stat-value { color: var(--accent); }
+    .stat.critical .stat-bar { background: var(--accent) !important; }
+
+    /* Action Buttons */
+    .actions {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .btn {
+      background: var(--btn);
+      border: 2px solid var(--border);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 14px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--btn-hover);
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+
+    .btn:active:not(:disabled) {
+      background: var(--btn-active);
+      border-color: var(--btn-active);
+      transform: translateY(0);
+    }
+
+    .btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .btn-icon { font-size: 1.25rem; line-height: 1; }
+    .btn-text { font-size: 0.7rem; }
+
+    .btn.primary { border-color: var(--accent); }
+    .btn.primary:hover:not(:disabled) { background: var(--accent); }
+    .btn.danger { border-color: var(--accent); color: var(--accent); }
+    .btn.danger:hover:not(:disabled) { background: var(--accent); color: var(--panel); }
+
+    /* Achievements */
+    .achievements {
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .section-title {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-dim);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-title::before {
+      content: '';
+      width: 20px;
+      height: 2px;
+      background: var(--accent);
+    }
+
+    .achievement-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .achievement {
+      width: 48px;
+      height: 48px;
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      padding: 4px;
+      transition: all 0.3s ease;
+      cursor: help;
+    }
+
+    .achievement.unlocked {
+      border-color: var(--accent);
+      background: rgba(233, 69, 96, 0.1);
+    }
+
+    .achievement.locked {
+      opacity: 0.3;
+      filter: grayscale(1);
+    }
+
+    .achievement-icon { font-size: 1.5rem; line-height: 1; }
+    .achievement-name { font-size: 0.5rem; text-align: center; line-height: 1.1; }
+
+    /* Event Log */
+    .events {
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 16px;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+
+    .event-list { display: flex; flex-direction: column; gap: 6px; }
+
+    .event {
+      font-size: 0.75rem;
+      padding: 6px 10px;
+      background: var(--bar-bg);
+      border-radius: 4px;
+      border-left: 3px solid var(--accent);
+      animation: slideIn 0.3s ease;
+    }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(-10px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    .event-time {
+      color: var(--text-dim);
+      font-size: 0.65rem;
+      margin-right: 8px;
+    }
+
+    /* Settings Panel */
+    .settings {
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+
+    .setting-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .setting-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-dim);
+    }
+
+    .setting-input {
+      display: flex;
+      gap: 8px;
+    }
+
+    .setting-input input {
+      flex: 1;
+      background: var(--bar-bg);
+      border: 2px solid var(--border);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.8rem;
+      padding: 10px 12px;
+      border-radius: 6px;
+    }
+
+    .setting-input input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .setting-input button {
+      background: var(--accent);
+      border: none;
+      color: var(--panel);
+      font-family: inherit;
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 10px 16px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+
+    .setting-input button:hover { opacity: 0.9; }
+
+    .api-status {
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      margin-top: 8px;
+    }
+
+    .api-status.connected { color: var(--bar-fill-happy); }
+    .api-status.error { color: var(--accent); }
+
+    /* Footer */
+    footer {
+      text-align: center;
+      padding: 20px 0;
+      color: var(--text-dim);
+      font-size: 0.7rem;
+    }
+
+    footer a { color: var(--accent); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(100px);
+      background: var(--panel);
+      border: 2px solid var(--accent);
+      color: var(--accent);
+      padding: 12px 24px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      z-index: 100;
+      opacity: 0;
+      transition: all 0.3s ease;
+    }
+
+    .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+
+    /* Responsive */
+    @media (max-width: 400px) {
+      .stats-grid { gap: 8px; }
+      .stat { padding: 10px 6px; }
+      .actions { grid-template-columns: 1fr; }
+      .achievement { width: 44px; height: 44px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Tamagotchi</h1>
+      <p class="subtitle">Serverless Virtual Pet</p>
+    </header>
+
+    <div class="screen" id="screen">
+      <div class="pet-display">
+        <div class="pet-emoji" id="petEmoji">🥚</div>
+        <div class="pet-ascii" id="petAscii">( o )</div>
+        <div class="pet-name" id="petName">Tamagotchi</div>
+        <div class="pet-stage" id="petStage">EGG</div>
+      </div>
+
+      <div class="status-banner" id="statusBanner">
+        Welcome! Your pet is hatching... 🐣
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat" id="statHunger">
+          <div class="stat-label">Hunger</div>
+          <div class="stat-bar-container"><div class="stat-bar hunger" id="barHunger" style="width: 100%"></div></div>
+          <div class="stat-value" id="valHunger">100</div>
+        </div>
+        <div class="stat" id="statHappiness">
+          <div class="stat-label">Happiness</div>
+          <div class="stat-bar-container"><div class="stat-bar happiness" id="barHappiness" style="width: 100%"></div></div>
+          <div class="stat-value" id="valHappiness">100</div>
+        </div>
+        <div class="stat" id="statHealth">
+          <div class="stat-label">Health</div>
+          <div class="stat-bar-container"><div class="stat-bar health" id="barHealth" style="width: 100%"></div></div>
+          <div class="stat-value" id="valHealth">100</div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn primary" id="btnFeed" disabled>
+          <span class="btn-icon">🍽️</span>
+          <span class="btn-text">FEED</span>
+        </button>
+        <button class="btn" id="btnPlay" disabled>
+          <span class="btn-icon">🎮</span>
+          <span class="btn-text">PLAY</span>
+        </button>
+        <button class="btn" id="btnMedicate" disabled>
+          <span class="btn-icon">💊</span>
+          <span class="btn-text">MEDICATE</span>
+        </button>
+        <button class="btn danger" id="btnRevive" disabled>
+          <span class="btn-icon">🔥</span>
+          <span class="btn-text">REVIVE</span>
+        </button>
+      </div>
+
+      <div class="achievements">
+        <div class="section-title">Achievements</div>
+        <div class="achievement-grid" id="achievementGrid"></div>
+      </div>
+
+      <div class="events">
+        <div class="section-title">Event Log</div>
+        <div class="event-list" id="eventList"></div>
+      </div>
+
+      <div class="settings">
+        <div class="section-title">Settings</div>
+        <div class="setting-group">
+          <label class="setting-label">API Gateway URL</label>
+          <div class="setting-input">
+            <input type="url" id="apiUrlInput" placeholder="https://xxxx.execute-api.region.amazonaws.com" aria-label="API Gateway URL">
+            <button id="btnSaveApi">Save</button>
+          </div>
+          <div class="api-status" id="apiStatus">Enter your API URL to connect</div>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      Built with AWS SAM, Python 3.12 & Vanilla JS — Stays in Free Tier
+    </footer>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script type="module">
+    // ============================================================
+    // State & Config
+    // ============================================================
+    const STATE = {
+      apiBase: '',
+      pet: null,
+      pollInterval: null,
+      isPolling: false,
+    };
+
+    const ACHIEVEMENT_DEFS = [
+      { id: 'first_meal', name: 'First Meal', icon: '🍽️', desc: 'Feed your pet for the first time' },
+      { id: 'century_feeder', name: 'Century Feeder', icon: '🍖', desc: 'Feed your pet 100 times' },
+      { id: 'best_friend', name: 'Best Friend', icon: '🎮', desc: 'Play with your pet 50 times' },
+      { id: 'cloud_medic', name: 'Cloud Medic', icon: '💊', desc: 'Cure your pet 10 times' },
+      { id: 'phoenix', name: 'Phoenix', icon: '🔥', desc: 'Revive your pet from death' },
+      { id: 'immortal', name: 'Immortal', icon: '♾️', desc: 'Revive your pet 5 times' },
+      { id: 'survivor', name: 'Survivor', icon: '🏆', desc: 'Reach Elder stage' },
+      { id: 'perfect_care', name: 'Perfect Care', icon: '✨', desc: 'Keep all stats above 80 for 10 ticks' },
+      { id: 'hatched', name: 'New Life', icon: '🐣', desc: 'Watch your pet hatch from an egg' },
+    ];
+
+    // ============================================================
+    // DOM Elements
+    // ============================================================
+    const els = {
+      screen: document.getElementById('screen'),
+      petEmoji: document.getElementById('petEmoji'),
+      petAscii: document.getElementById('petAscii'),
+      petName: document.getElementById('petName'),
+      petStage: document.getElementById('petStage'),
+      statusBanner: document.getElementById('statusBanner'),
+      barHunger: document.getElementById('barHunger'),
+      barHappiness: document.getElementById('barHappiness'),
+      barHealth: document.getElementById('barHealth'),
+      valHunger: document.getElementById('valHunger'),
+      valHappiness: document.getElementById('valHappiness'),
+      valHealth: document.getElementById('valHealth'),
+      statHunger: document.getElementById('statHunger'),
+      statHappiness: document.getElementById('statHappiness'),
+      statHealth: document.getElementById('statHealth'),
+      btnFeed: document.getElementById('btnFeed'),
+      btnPlay: document.getElementById('btnPlay'),
+      btnMedicate: document.getElementById('btnMedicate'),
+      btnRevive: document.getElementById('btnRevive'),
+      achievementGrid: document.getElementById('achievementGrid'),
+      eventList: document.getElementById('eventList'),
+      apiUrlInput: document.getElementById('apiUrlInput'),
+      btnSaveApi: document.getElementById('btnSaveApi'),
+      apiStatus: document.getElementById('apiStatus'),
+      toast: document.getElementById('toast'),
+    };
+
+    // ============================================================
+    // API Helpers
+    // ============================================================
+    async function apiRequest(path, options = {}) {
+      if (!STATE.apiBase) throw new Error('API URL not configured');
+      const url = `${STATE.apiBase.replace(/\/$/, '')}${path}`;
+      const res = await fetch(url, {
+        headers: { 'Content-Type': 'application/json' },
+        ...options,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ message: 'Request failed' }));
+        throw new Error(err.message || `HTTP ${res.status}`);
+      }
+      return res.json();
+    }
+
+    async function fetchState() {
+      return apiRequest('/state');
+    }
+
+    async function doAction(action) {
+      return apiRequest(`/${action}`, { method: 'POST' });
+    }
+
+    // ============================================================
+    // UI Rendering
+    // ============================================================
+    function renderPet(pet) {
+      // Name & Stage
+      els.petName.textContent = pet.name;
+      els.petStage.textContent = pet.stage_name?.toUpperCase() || pet.stage?.toUpperCase() || 'EGG';
+
+      // Display
+      const display = pet.display || {};
+      els.petEmoji.textContent = display.emoji || '🥚';
+      els.petAscii.textContent = display.ascii || '( o )';
+
+      // Stats
+      const stats = [
+        { key: 'hunger', bar: els.barHunger, val: els.valHunger, statEl: els.statHunger },
+        { key: 'happiness', bar: els.barHappiness, val: els.valHappiness, statEl: els.statHappiness },
+        { key: 'health', bar: els.barHealth, val: els.valHealth, statEl: els.statHealth },
+      ];
+
+      stats.forEach(({ key, bar, val, statEl }) => {
+        const value = pet[key] ?? 0;
+        bar.style.width = `${value}%`;
+        val.textContent = value;
+        statEl.classList.toggle('critical', value <= 25);
+      });
+
+      // Status Banner
+      const banner = els.statusBanner;
+      banner.textContent = pet.status_summary || '';
+      banner.className = 'status-banner';
+      if (!pet.is_alive) banner.classList.add('dead');
+      else if (pet.is_sick || pet.hunger <= 25 || pet.happiness <= 25) banner.classList.add('warning');
+
+      // Buttons
+      const isAlive = pet.is_alive;
+      const isSick = pet.is_sick;
+
+      els.btnFeed.disabled = !isAlive;
+      els.btnPlay.disabled = !isAlive;
+      els.btnMedicate.disabled = !isAlive || !isSick;
+      els.btnRevive.disabled = isAlive;
+
+      // Screen class for scanlines
+      els.screen.classList.toggle('light', document.body.classList.contains('light-theme'));
+    }
+
+    function renderAchievements(pet) {
+      const unlocked = new Set(pet.achievements || []);
+      els.achievementGrid.innerHTML = ACHIEVEMENT_DEFS.map(ach => `
+        <div class="achievement ${unlocked.has(ach.id) ? 'unlocked' : 'locked'}" title="${ach.desc}">
+          <span class="achievement-icon">${ach.icon}</span>
+          <span class="achievement-name">${ach.name}</span>
+        </div>
+      `).join('');
+    }
+
+    function renderEvents(pet) {
+      const events = (pet.recent_events || []).slice().reverse();
+      if (events.length === 0) {
+        els.eventList.innerHTML = '<div class="event">No events yet...</div>';
+        return;
+      }
+      els.eventList.innerHTML = events.map(ev => {
+        const time = ev.timestamp ? new Date(ev.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+        return `<div class="event"><span class="event-time">${time}</span>${ev.message}</div>`;
+      }).join('');
+    }
+
+    function renderAll(pet) {
+      STATE.pet = pet;
+      renderPet(pet);
+      renderAchievements(pet);
+      renderEvents(pet);
+    }
+
+    function showToast(message) {
+      els.toast.textContent = message;
+      els.toast.classList.add('show');
+      setTimeout(() => els.toast.classList.remove('show'), 3000);
+    }
+
+    function setApiStatus(text, type = '') {
+      els.apiStatus.textContent = text;
+      els.apiStatus.className = `api-status ${type}`;
+    }
+
+    // ============================================================
+    // Polling
+    // ============================================================
+    async function poll() {
+      if (STATE.isPolling) return;
+      STATE.isPolling = true;
+      try {
+        const pet = await fetchState();
+        renderAll(pet);
+        setApiStatus('Connected', 'connected');
+      } catch (e) {
+        setApiStatus(`Error: ${e.message}`, 'error');
+        console.error('Poll error:', e);
+      } finally {
+        STATE.isPolling = false;
+      }
+    }
+
+    function startPolling() {
+      if (STATE.pollInterval) clearInterval(STATE.pollInterval);
+      poll(); // immediate
+      STATE.pollInterval = setInterval(poll, 15000);
+    }
+
+    function stopPolling() {
+      if (STATE.pollInterval) clearInterval(STATE.pollInterval);
+      STATE.pollInterval = null;
+    }
+
+    // ============================================================
+    // Event Handlers
+    // ============================================================
+    async function handleAction(action) {
+      const btn = els[`btn${action.charAt(0).toUpperCase() + action.slice(1)}`];
+      const originalText = btn.querySelector('.btn-text').textContent;
+      btn.disabled = true;
+      btn.querySelector('.btn-text').textContent = '...';
+
+      try {
+        const result = await doAction(action);
+        if (result.pet) renderAll(result.pet);
+        if (result.new_achievements?.length) {
+          result.new_achievements.forEach(id => {
+            const ach = ACHIEVEMENT_DEFS.find(a => a.id === id);
+            if (ach) showToast(`Achievement unlocked: ${ach.name} ${ach.icon}!`);
+          });
+        }
+        showToast(`${action.charAt(0).toUpperCase() + action.slice(1)} successful!`);
+      } catch (e) {
+        showToast(`Error: ${e.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.querySelector('.btn-text').textContent = originalText;
+      }
+    }
+
+    els.btnFeed.addEventListener('click', () => handleAction('feed'));
+    els.btnPlay.addEventListener('click', () => handleAction('play'));
+    els.btnMedicate.addEventListener('click', () => handleAction('medicate'));
+    els.btnRevive.addEventListener('click', () => handleAction('revive'));
+
+    els.btnSaveApi.addEventListener('click', () => {
+      const url = els.apiUrlInput.value.trim();
+      if (!url) return showToast('Enter an API URL');
+      try {
+        new URL(url); // validate
+      } catch {
+        return showToast('Invalid URL');
+      }
+      STATE.apiBase = url;
+      localStorage.setItem('tamagotchi_api', url);
+      showToast('API URL saved!');
+      startPolling();
+    });
+
+    // Load saved API URL
+    const savedApi = localStorage.getItem('tamagotchi_api');
+    if (savedApi) {
+      STATE.apiBase = savedApi;
+      els.apiUrlInput.value = savedApi;
+      startPolling();
+    }
+
+    // Also check query param
+    const urlParams = new URLSearchParams(window.location.search);
+    const paramApi = urlParams.get('api');
+    if (paramApi) {
+      STATE.apiBase = paramApi;
+      els.apiUrlInput.value = paramApi;
+      localStorage.setItem('tamagotchi_api', paramApi);
+      startPolling();
+    }
+
+    // Manual refresh on visibility change
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && STATE.apiBase) poll();
+    });
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT') return;
+      const map = { 'f': 'feed', 'p': 'play', 'm': 'medicate', 'r': 'revive' };
+      if (map[e.key.toLowerCase()]) handleAction(map[e.key.toLowerCase()]);
+    });
+  </script>
+</body>
+</html>
