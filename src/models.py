@@ -266,8 +266,7 @@ class PetState:
     def to_dynamodb_item(self) -> dict:
         """Convert to DynamoDB item format."""
         item = asdict(self)
-        # Convert achievements list to set for DynamoDB String Set
-        item["achievements"] = set(self.achievements) if self.achievements else set()
+        # Store achievements as list (DynamoDB allows empty lists, not empty sets)
         # Convert None illness_type to empty string for DynamoDB
         if item["illness_type"] is None:
             item["illness_type"] = ""
@@ -276,8 +275,14 @@ class PetState:
     @classmethod
     def from_dynamodb_item(cls, item: dict) -> "PetState":
         """Create PetState from DynamoDB item."""
-        # Convert achievements set back to list
-        achievements = list(item.get("achievements", set()))
+        # Handle achievements stored as either list or set (backward compat)
+        achievements_raw = item.get("achievements", [])
+        if isinstance(achievements_raw, set):
+            achievements = list(achievements_raw)
+        elif isinstance(achievements_raw, list):
+            achievements = achievements_raw
+        else:
+            achievements = []
         # Convert empty string illness_type back to None
         illness_type = item.get("illness_type")
         if illness_type == "":

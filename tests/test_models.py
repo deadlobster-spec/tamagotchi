@@ -215,10 +215,23 @@ class TestPetState:
         item = pet.to_dynamodb_item()
 
         assert item["pet_id"] == "test-1"
-        assert isinstance(item["achievements"], set)
+        assert isinstance(item["achievements"], list)
         assert "first_meal" in item["achievements"]
         assert item["illness_type"] == "syntax_flu"
         assert item["version"] == 1
+
+    def test_to_dynamodb_item_empty_achievements(self):
+        """Test that empty achievements list is stored as empty list (not empty set)."""
+        pet = create_default_pet("test-1", "TestPet")
+        pet.achievements = []
+        pet.illness_type = None
+
+        item = pet.to_dynamodb_item()
+
+        assert item["pet_id"] == "test-1"
+        assert isinstance(item["achievements"], list)
+        assert item["achievements"] == []
+        assert item["illness_type"] == ""
 
     def test_from_dynamodb_item(self):
         item = {
