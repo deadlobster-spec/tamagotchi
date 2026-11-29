@@ -192,8 +192,21 @@ Resources:
                   - dynamodb:GetItem
                   - dynamodb:UpdateItem
                 Resource: !GetAtt PetTable.Arn
-        # LambdaInvoke permissions moved to AWS::Lambda::Permission resources
-        # to break circular dependency between StepFunctionsRole and lifecycle Lambdas
+        # LambdaInvoke for Step Functions to invoke lifecycle Lambdas + Notifier
+        # These Lambdas use LambdaExecutionRole, so this stays ACYCLIC:
+        # StepFunctionsRole -> Lambda ARNs, but Lambdas -> LambdaExecutionRole (NOT StepFunctionsRole)
+        - PolicyName: LambdaInvoke
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource:
+                  - !GetAtt EvolveStageFunction.Arn
+                  - !GetAtt CheckMilestonesFunction.Arn
+                  - !GetAtt HandleDeathFunction.Arn
+                  - !GetAtt HandleRevivalFunction.Arn
+                  - !GetAtt NotifierFunction.Arn
 
   EventBridgeRole:
     Type: AWS::IAM::Role
@@ -283,45 +296,6 @@ Resources:
       Handler: notifier.handler
       Role: !GetAtt LambdaExecutionRole.Arn
       Description: "Sends notifications via SNS and Slack webhook"
-
-  # ============================================================
-  # Lambda Permissions for Step Functions to invoke lifecycle Lambdas
-  # Using AWS::Lambda::Permission breaks circular dependency:
-  # - Lambdas no longer reference StepFunctionsRole
-  # - StepFunctionsRole no longer references Lambda ARNs in policies
-  # - Permission resources grant invoke access from the State Machine
-  # ============================================================
-  EvolveStageInvokePermission:
-    Type: AWS::Lambda::Permission
-    Properties:
-      Action: lambda:InvokeFunction
-      FunctionName: !Ref EvolveStageFunction
-      Principal: states.amazonaws.com
-      SourceArn: !Sub "arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:stateMachine:${AWS::StackName}-pet-lifecycle"
-
-  CheckMilestonesInvokePermission:
-    Type: AWS::Lambda::Permission
-    Properties:
-      Action: lambda:InvokeFunction
-      FunctionName: !Ref CheckMilestonesFunction
-      Principal: states.amazonaws.com
-      SourceArn: !Sub "arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:stateMachine:${AWS::StackName}-pet-lifecycle"
-
-  HandleDeathInvokePermission:
-    Type: AWS::Lambda::Permission
-    Properties:
-      Action: lambda:InvokeFunction
-      FunctionName: !Ref HandleDeathFunction
-      Principal: states.amazonaws.com
-      SourceArn: !Sub "arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:stateMachine:${AWS::StackName}-pet-lifecycle"
-
-  HandleRevivalInvokePermission:
-    Type: AWS::Lambda::Permission
-    Properties:
-      Action: lambda:InvokeFunction
-      FunctionName: !Ref HandleRevivalFunction
-      Principal: states.amazonaws.com
-      SourceArn: !Sub "arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:stateMachine:${AWS::StackName}-pet-lifecycle"
 
   # ============================================================
   # API Gateway HTTP API
