@@ -176,17 +176,6 @@ Resources:
               Service: states.amazonaws.com
             Action: sts:AssumeRole
       Policies:
-        - PolicyName: LambdaInvoke
-          PolicyDocument:
-            Version: "2012-10-17"
-            Statement:
-              - Effect: Allow
-                Action: lambda:InvokeFunction
-                Resource:
-                  - !GetAtt EvolveStageFunction.Arn
-                  - !GetAtt CheckMilestonesFunction.Arn
-                  - !GetAtt HandleDeathFunction.Arn
-                  - !GetAtt HandleRevivalFunction.Arn
         - PolicyName: SNSPublish
           PolicyDocument:
             Version: "2012-10-17"
@@ -203,6 +192,8 @@ Resources:
                   - dynamodb:GetItem
                   - dynamodb:UpdateItem
                 Resource: !GetAtt PetTable.Arn
+        # LambdaInvoke permissions moved to AWS::Lambda::Permission resources
+        # to break circular dependency between StepFunctionsRole and lifecycle Lambdas
 
   EventBridgeRole:
     Type: AWS::IAM::Role
@@ -254,7 +245,7 @@ Resources:
       FunctionName: !Sub "tamagotchi-evolve-${AWS::StackName}"
       CodeUri: ../src/
       Handler: lifecycle.evolve_stage_handler
-      Role: !GetAtt StepFunctionsRole.Arn
+      Role: !GetAtt LambdaExecutionRole.Arn
       Description: "Step Functions task - handles stage evolution"
 
   CheckMilestonesFunction:
@@ -263,7 +254,7 @@ Resources:
       FunctionName: !Sub "tamagotchi-milestones-${AWS::StackName}"
       CodeUri: ../src/
       Handler: lifecycle.check_milestones_handler
-      Role: !GetAtt StepFunctionsRole.Arn
+      Role: !GetAtt LambdaExecutionRole.Arn
       Description: "Step Functions task - checks and unlocks achievements"
 
   HandleDeathFunction:
@@ -272,7 +263,7 @@ Resources:
       FunctionName: !Sub "tamagotchi-death-${AWS::StackName}"
       CodeUri: ../src/
       Handler: lifecycle.handle_death_handler
-      Role: !GetAtt StepFunctionsRole.Arn
+      Role: !GetAtt LambdaExecutionRole.Arn
       Description: "Step Functions task - handles pet death"
 
   HandleRevivalFunction:
@@ -281,7 +272,7 @@ Resources:
       FunctionName: !Sub "tamagotchi-revival-${AWS::StackName}"
       CodeUri: ../src/
       Handler: lifecycle.handle_revival_handler
-      Role: !GetAtt StepFunctionsRole.Arn
+      Role: !GetAtt LambdaExecutionRole.Arn
       Description: "Step Functions task - handles pet revival"
 
   NotifierFunction:
@@ -292,6 +283,45 @@ Resources:
       Handler: notifier.handler
       Role: !GetAtt LambdaExecutionRole.Arn
       Description: "Sends notifications via SNS and Slack webhook"
+
+  # ============================================================
+  # Lambda Permissions for Step Functions to invoke lifecycle Lambdas
+  # Using AWS::Lambda::Permission breaks circular dependency:
+  # - Lambdas no longer reference StepFunctionsRole
+  # - StepFunctionsRole no longer references Lambda ARNs in policies
+  # - Permission resources grant invoke access from the State Machine
+  # ============================================================
+  EvolveStageInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref EvolveStageFunction
+      Principal: states.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:stateMachine:${AWS::StackName}-pet-lifecycle"
+
+  CheckMilestonesInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref CheckMilestonesFunction
+      Principal: states.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:stateMachine:${AWS::StackName}-pet-lifecycle"
+
+  HandleDeathInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref HandleDeathFunction
+      Principal: states.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:stateMachine:${AWS::StackName}-pet-lifecycle"
+
+  HandleRevivalInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref HandleRevivalFunction
+      Principal: states.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:stateMachine:${AWS::StackName}-pet-lifecycle"
 
   # ============================================================
   # API Gateway HTTP API
