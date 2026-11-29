@@ -393,7 +393,7 @@ Resources:
   PetLifecycleStateMachine:
     Type: AWS::Serverless::StateMachine
     Properties:
-      StateMachineName: !Sub "${AWS::StackName}-pet-lifecycle"
+      Name: !Sub "${AWS::StackName}-pet-lifecycle"
       DefinitionUri: ../src/state_machine.asl.json
       DefinitionSubstitutions:
         EvolveStageFunctionArn: !GetAtt EvolveStageFunction.Arn
@@ -404,9 +404,9 @@ Resources:
         AlertTopicArn: !Ref AlertTopic
         PetTableName: !Ref PetTable
         PetId: !Ref PetId
-      RoleArn: !GetAtt StepFunctionsRole.Arn
-      StateMachineType: STANDARD
-      LoggingConfiguration:
+      Role: !GetAtt StepFunctionsRole.Arn
+      Type: STANDARD
+      Logging:
         Level: ERROR
         IncludeExecutionData: false
         Destinations:
