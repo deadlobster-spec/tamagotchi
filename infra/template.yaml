@@ -46,7 +46,9 @@ Globals:
         ALERT_EMAIL: !Ref AlertEmail
         SLACK_WEBHOOK_URL: !Ref SlackWebhookUrl
         SNS_TOPIC_ARN: !Ref AlertTopic
-        STATE_MACHINE_ARN: !Ref PetLifecycleStateMachine
+        # State machine ARN constructed deterministically to avoid circular dependency
+        # Only TickFunction and InteractFunction actually need this
+        STATE_MACHINE_ARN: !Sub "arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:stateMachine:${AWS::StackName}-pet-lifecycle"
     LoggingConfig:
       LogFormat: JSON
       ApplicationLogLevel: INFO
@@ -151,6 +153,7 @@ Resources:
               - Effect: Allow
                 Action: sns:Publish
                 Resource: !Ref AlertTopic
+        # StepFunctionsAccess - use constructed ARN to avoid circular dependency
         - PolicyName: StepFunctionsAccess
           PolicyDocument:
             Version: "2012-10-17"
@@ -159,7 +162,7 @@ Resources:
                 Action:
                   - states:StartExecution
                   - states:DescribeExecution
-                Resource: !Ref PetLifecycleStateMachine
+                Resource: !Sub "arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:stateMachine:${AWS::StackName}-pet-lifecycle"
 
   StepFunctionsRole:
     Type: AWS::IAM::Role
@@ -389,7 +392,7 @@ Resources:
   PetLifecycleStateMachine:
     Type: AWS::StepFunctions::StateMachine
     Properties:
-      StateMachineName: !Sub "tamagotchi-lifecycle-${AWS::StackName}"
+      StateMachineName: !Sub "${AWS::StackName}-pet-lifecycle"
       DefinitionUri: ../src/state_machine.asl.json
       DefinitionSubstitutions:
         EvolveStageFunctionArn: !GetAtt EvolveStageFunction.Arn
