@@ -251,6 +251,37 @@ Resources:
       Handler: interact.handler
       Role: !GetAtt LambdaExecutionRole.Arn
       Description: "API Gateway handler - feed, play, medicate, revive, get state"
+      Events:
+        GetState:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ApiGateway
+            Path: /state
+            Method: GET
+        Feed:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ApiGateway
+            Path: /feed
+            Method: POST
+        Play:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ApiGateway
+            Path: /play
+            Method: POST
+        Medicate:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ApiGateway
+            Path: /medicate
+            Method: POST
+        Revive:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ApiGateway
+            Path: /revive
+            Method: POST
 
   EvolveStageFunction:
     Type: AWS::Serverless::Function
@@ -321,56 +352,6 @@ Resources:
         ThrottlingRateLimit: 50
       StageVariables:
         petId: !Ref PetId
-
-  # API Routes
-  GetStateRoute:
-    Type: AWS::Serverless::HttpApiRoute
-    Properties:
-      ApiId: !Ref ApiGateway
-      RouteKey: "GET /state"
-      Target: !Sub "integrations/${InteractFunction}"
-      AuthorizationType: NONE
-
-  FeedRoute:
-    Type: AWS::Serverless::HttpApiRoute
-    Properties:
-      ApiId: !Ref ApiGateway
-      RouteKey: "POST /feed"
-      Target: !Sub "integrations/${InteractFunction}"
-      AuthorizationType: NONE
-
-  PlayRoute:
-    Type: AWS::Serverless::HttpApiRoute
-    Properties:
-      ApiId: !Ref ApiGateway
-      RouteKey: "POST /play"
-      Target: !Sub "integrations/${InteractFunction}"
-      AuthorizationType: NONE
-
-  MedicateRoute:
-    Type: AWS::Serverless::HttpApiRoute
-    Properties:
-      ApiId: !Ref ApiGateway
-      RouteKey: "POST /medicate"
-      Target: !Sub "integrations/${InteractFunction}"
-      AuthorizationType: NONE
-
-  ReviveRoute:
-    Type: AWS::Serverless::HttpApiRoute
-    Properties:
-      ApiId: !Ref ApiGateway
-      RouteKey: "POST /revive"
-      Target: !Sub "integrations/${InteractFunction}"
-      AuthorizationType: NONE
-
-  # Lambda Integration for API Gateway
-  InteractFunctionPermission:
-    Type: AWS::Lambda::Permission
-    Properties:
-      Action: lambda:InvokeFunction
-      FunctionName: !Ref InteractFunction
-      Principal: apigateway.amazonaws.com
-      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*"
 
   # ============================================================
   # EventBridge Schedule for Tick Function
