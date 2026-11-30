@@ -2,7 +2,10 @@
 Unit tests for models.py
 """
 
+import json
 from datetime import datetime
+
+from decimal import Decimal
 
 from models import (
     ACHIEVEMENT_CATALOG,
@@ -20,6 +23,8 @@ from models import (
     create_default_pet,
     get_next_stage,
     should_evolve,
+    _convert_decimal,
+    DecimalEncoder,
 )
 
 
@@ -397,6 +402,48 @@ class TestPetEvent:
         assert d["type"] == "fed"
         assert d["message"] == "Fed pet"
         assert d["details"] == {"amount": 25}
+
+
+class TestDecimalConversion:
+    """Tests for Decimal conversion utilities."""
+
+    def test_convert_decimal_int(self):
+        """Test Decimal whole numbers convert to int."""
+        assert _convert_decimal(Decimal("5")) == 5
+        assert _convert_decimal(Decimal("100")) == 100
+        assert isinstance(_convert_decimal(Decimal("5")), int)
+
+    def test_convert_decimal_float(self):
+        """Test Decimal with fractional part converts to float."""
+        assert _convert_decimal(Decimal("5.5")) == 5.5
+        assert _convert_decimal(Decimal("3.14159")) == 3.14159
+        assert isinstance(_convert_decimal(Decimal("5.5")), float)
+
+    def test_convert_decimal_nested_dict(self):
+        """Test Decimal conversion in nested dict."""
+        data = {"a": Decimal("1"), "b": {"c": Decimal("2.5")}}
+        result = _convert_decimal(data)
+        assert result["a"] == 1
+        assert result["b"]["c"] == 2.5
+
+    def test_convert_decimal_list(self):
+        """Test Decimal conversion in list."""
+        data = [Decimal("1"), Decimal("2.5"), 3]
+        result = _convert_decimal(data)
+        assert result == [1, 2.5, 3]
+
+    def test_convert_decimal_set(self):
+        """Test Decimal conversion in set."""
+        data = {Decimal("1"), Decimal("2")}
+        result = _convert_decimal(data)
+        assert result == {1, 2}
+
+    def test_decimal_encoder_json(self):
+        """Test DecimalEncoder serializes Decimal to JSON."""
+        data = {"value": Decimal("3.14"), "count": Decimal("42")}
+        json_str = json.dumps(data, cls=DecimalEncoder)
+        assert '"value": 3.14' in json_str
+        assert '"count": 42' in json_str
 
 
 class TestConstants:

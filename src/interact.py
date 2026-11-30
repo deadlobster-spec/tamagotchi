@@ -38,6 +38,7 @@ from models import (
     PetEvent,
     PetState,
     clamp_stat,
+    DecimalEncoder,
 )
 
 # Structured logging
@@ -117,7 +118,7 @@ def handler(event: dict, context) -> dict:
 
 
 def api_response(status_code: int, body: dict) -> dict:
-    """Format API Gateway response."""
+    """Format API Gateway response with Decimal-safe JSON encoding."""
     return {
         "statusCode": status_code,
         "headers": {
@@ -126,7 +127,7 @@ def api_response(status_code: int, body: dict) -> dict:
             "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
             "Access-Control-Allow-Headers": "Content-Type",
         },
-        "body": json.dumps(body),
+        "body": json.dumps(body, cls=DecimalEncoder),
     }
 
 

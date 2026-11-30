@@ -7,7 +7,28 @@ achievement catalog, and illness catalog for the virtual pet.
 
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from typing import Literal
+from decimal import Decimal
+import json
+from typing import Any, Literal
+
+
+def _convert_decimal(obj: Any) -> Any:
+    """Recursively convert Decimal to native Python types (int/float)."""
+    if isinstance(obj, Decimal):
+        # Convert to int if whole number, else float
+        if obj == int(obj):
+            return int(obj)
+        return float(obj)
+    if isinstance(obj, dict):
+        return {k: _convert_decimal(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_convert_decimal(v) for v in obj]
+    if isinstance(obj, tuple):
+        return tuple(_convert_decimal(v) for v in obj)
+    if isinstance(obj, set):
+        return {_convert_decimal(v) for v in obj}
+    return obj
+
 
 # ============================================================
 # Type Aliases & Literals
@@ -275,6 +296,9 @@ class PetState:
     @classmethod
     def from_dynamodb_item(cls, item: dict) -> "PetState":
         """Create PetState from DynamoDB item."""
+        # Convert all Decimal values to native Python types first
+        item = _convert_decimal(item)
+
         # Handle achievements stored as either list or set (backward compat)
         achievements_raw = item.get("achievements", [])
         if isinstance(achievements_raw, set):
@@ -288,24 +312,24 @@ class PetState:
         if illness_type == "":
             illness_type = None
         return cls(
-            pet_id=item["pet_id"],
-            name=item["name"],
-            stage=item["stage"],
-            hunger=item["hunger"],
-            happiness=item["happiness"],
-            health=item["health"],
-            age_ticks=item["age_ticks"],
-            is_sick=item["is_sick"],
-            illness_type=illness_type,
-            is_alive=item["is_alive"],
-            feed_count=item.get("feed_count", 0),
-            play_count=item.get("play_count", 0),
-            medicate_count=item.get("medicate_count", 0),
-            revival_count=item.get("revival_count", 0),
-            perfect_care_ticks=item.get("perfect_care_ticks", 0),
-            achievements=achievements,
-            version=item["version"],
-            created_at=item["created_at"],
+        pet_id=item["pet_id"],
+        name=item["name"],
+        stage=item["stage"],
+        hunger=item["hunger"],
+        happiness=item["happiness"],
+        health=item["health"],
+        age_ticks=item["age_ticks"],
+        is_sick=item["is_sick"],
+        illness_type=illness_type,
+        is_alive=item["is_alive"],
+        feed_count=item.get("feed_count", 0),
+        play_count=item.get("play_count", 0),
+        medicate_count=item.get("medicate_count", 0),
+        revival_count=item.get("revival_count", 0),
+        perfect_care_ticks=item.get("perfect_care_ticks", 0),
+        achievements=achievements,
+        version=item["version"],
+        created_at=item["created_at"],
             last_fed_at=item.get("last_fed_at"),
             last_tick_at=item.get("last_tick_at"),
             recent_events=item.get("recent_events", []),
@@ -482,3 +506,14 @@ def calculate_stat_decay(pet: PetState) -> tuple[int, int, int]:
             health_delta -= SICK_HEALTH_DECAY
 
     return hunger_delta, happiness_delta, health_delta
+
+
+class DecimalEncoder(json.JSONEncoder):
+    """JSON encoder that handles Decimal by converting to int/float."""
+
+    def default(self, obj: Any) -> Any:
+        if isinstance(obj, Decimal):
+            if obj == int(obj):
+                return int(obj)
+            return float(obj)
+        return super().default(obj)

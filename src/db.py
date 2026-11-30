@@ -13,7 +13,7 @@ import boto3
 from boto3.dynamodb.conditions import Attr
 from botocore.exceptions import ClientError
 
-from models import PetEvent, PetState, create_default_pet
+from models import PetEvent, PetState, create_default_pet, _convert_decimal
 
 # Structured logging
 logger = logging.getLogger(__name__)

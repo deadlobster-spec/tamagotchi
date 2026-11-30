@@ -13,6 +13,8 @@ import urllib.request
 import boto3
 from botocore.exceptions import ClientError
 
+from models import DecimalEncoder
+
 # Structured logging
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -110,7 +112,7 @@ def build_message(
             lines.append("*Status:* 💀 Deceased")
 
     if details:
-        lines.extend(["", f"*Details:* ```{json.dumps(details, indent=2)}```"])
+        lines.extend(["", f"*Details:* ```{json.dumps(details, indent=2, cls=DecimalEncoder)}```"])
 
     return "\n".join(lines)
 
@@ -213,11 +215,11 @@ def send_slack(
 
     if details:
         payload["attachments"][0]["text"] += (
-            f"\n\n*Details:*\n```{json.dumps(details, indent=2)}```"
+            f"\n\n*Details:*\n```{json.dumps(details, indent=2, cls=DecimalEncoder)}```"
         )
 
     try:
-        data = json.dumps(payload).encode("utf-8")
+        data = json.dumps(payload, cls=DecimalEncoder).encode("utf-8")
         req = urllib.request.Request(
             SLACK_WEBHOOK_URL,
             data=data,
