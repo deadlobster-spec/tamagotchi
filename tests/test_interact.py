@@ -364,3 +364,123 @@ class TestMainHandler:
         assert result["statusCode"] == 400
         body = json.loads(result["body"])
         assert body["error"] == "PET_DEAD"
+
+
+class TestActionHandlerVersionHandling:
+    """Tests to verify action handlers handle version correctly without concurrency errors."""
+
+    def test_feed_action_version_handling(self, sample_pet_state):
+        """Test that feed action correctly handles version without concurrency error."""
+        sample_pet_state.hunger = 50
+        sample_pet_state.happiness = 50
+        sample_pet_state.feed_count = 0
+        sample_pet_state.version = 1
+        sample_pet_state.is_alive = True
+
+        def mock_put_pet(pet, expected_version):
+            # Simulate put_pet behavior: expects version, increments pet.version, returns pet
+            assert expected_version == pet.version - 1  # caller increments before calling
+            return pet
+
+        def mock_add_event(pet_id, event, expected_version):
+            # add_event should be called with pet.version (after put_pet)
+            assert expected_version == 2  # version after put_pet increment
+            return sample_pet_state
+
+        with patch("interact.get_pet", return_value=sample_pet_state), \
+             patch("interact.put_pet", side_effect=mock_put_pet), \
+             patch("interact.add_event", side_effect=mock_add_event) as mock_add:
+
+            result = handle_feed("req-123", {})
+
+        assert result["statusCode"] == 200
+        body = json.loads(result["body"])
+        assert body["success"] is True
+
+    def test_play_action_version_handling(self, sample_pet_state):
+        """Test that play action correctly handles version without concurrency error."""
+        sample_pet_state.happiness = 50
+        sample_pet_state.hunger = 50
+        sample_pet_state.play_count = 0
+        sample_pet_state.version = 1
+        sample_pet_state.is_alive = True
+
+        def mock_put_pet(pet, expected_version):
+            assert expected_version == pet.version - 1
+            return pet
+
+        def mock_add_event(pet_id, event, expected_version):
+            assert expected_version == 2
+            return sample_pet_state
+
+        with patch("interact.get_pet", return_value=sample_pet_state), \
+             patch("interact.put_pet", side_effect=mock_put_pet), \
+             patch("interact.add_event", side_effect=mock_add_event):
+
+            result = handle_play("req-123", {})
+
+        assert result["statusCode"] == 200
+        body = json.loads(result["body"])
+        assert body["success"] is True
+
+    def test_medicate_action_version_handling(self, sample_pet_state):
+        """Test that medicate action correctly handles version without concurrency error."""
+        sample_pet_state.is_sick = True
+        sample_pet_state.health = 50
+        sample_pet_state.medicate_count = 0
+        sample_pet_state.version = 1
+        sample_pet_state.is_alive = True
+
+        def mock_put_pet(pet, expected_version):
+            assert expected_version == pet.version - 1
+            return pet
+
+        def mock_add_event(pet_id, event, expected_version):
+            assert expected_version == 2
+            return sample_pet_state
+
+        with patch("interact.get_pet", return_value=sample_pet_state), \
+             patch("interact.put_pet", side_effect=mock_put_pet), \
+             patch("interact.add_event", side_effect=mock_add_event):
+
+            result = handle_medicate("req-123", {})
+
+        assert result["statusCode"] == 200
+        body = json.loads(result["body"])
+        assert body["success"] is True
+
+    def test_feed_play_sequence_no_concurrency_error(self, sample_pet_state):
+        """Test that sequential feed and play actions don't cause concurrency errors."""
+        sample_pet_state.hunger = 50
+        sample_pet_state.happiness = 50
+        sample_pet_state.feed_count = 0
+        sample_pet_state.play_count = 0
+        sample_pet_state.version = 1
+        sample_pet_state.is_alive = True
+
+        # Track version through sequence
+        versions = []
+
+        def mock_put_pet(pet, expected_version):
+            versions.append(("put_pet", expected_version, pet.version))
+            return pet
+
+        def mock_add_event(pet_id, event, expected_version):
+            versions.append(("add_event", expected_version))
+            return sample_pet_state
+
+        with patch("interact.get_pet", return_value=sample_pet_state), \
+             patch("interact.put_pet", side_effect=mock_put_pet), \
+             patch("interact.add_event", side_effect=mock_add_event):
+
+            handle_feed("req-1", {})
+            handle_play("req-2", {})
+
+        # Verify no concurrency errors would occur
+        # Each put_pet should be called with the version before increment
+        # Each add_event should be called with the version after put_pet
+        assert len(versions) == 4  # 2 put_pet + 2 add_event
+        assert versions[0] == ("put_pet", 1, 2)  # feed put_pet expects version 1, pet.version becomes 2
+        assert versions[1] == ("add_event", 2)   # feed add_event expects version 2
+        assert versions[2] == ("put_pet", 2, 3)  # play put_pet expects version 2, pet.version becomes 3
+        assert versions[3] == ("add_event", 3)   # play add_event expects version 3

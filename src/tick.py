@@ -204,7 +204,7 @@ def handler(event: dict, context) -> dict:
         # Add events atomically
         for event_obj in events_to_add:
             try:
-                pet = add_event(PET_ID, event_obj, pet.version - 1)
+                pet = add_event(PET_ID, event_obj, pet.version)
             except ConcurrencyError:
                 logger.warning(
                     "Failed to add event, continuing",

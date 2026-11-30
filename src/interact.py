@@ -166,7 +166,7 @@ def handle_feed(request_id: str, event: dict) -> dict:
         f"Fed {PET_NAME} 🍽️",
         {"hunger_before": old_hunger, "hunger_after": pet.hunger},
     )
-    add_event(PET_ID, feed_event, pet.version - 1)
+    add_event(PET_ID, feed_event, pet.version)
 
     logger.info(
         "Feed action",
@@ -218,7 +218,7 @@ def handle_play(request_id: str, event: dict) -> dict:
         f"Played with {PET_NAME} 🎮",
         {"happiness_before": old_happiness, "happiness_after": pet.happiness},
     )
-    add_event(PET_ID, play_event, pet.version - 1)
+    add_event(PET_ID, play_event, pet.version)
 
     logger.info(
         "Play action",
@@ -275,7 +275,7 @@ def handle_medicate(request_id: str, event: dict) -> dict:
         f"Cured {PET_NAME}! 💊",
         {"health_before": old_health, "health_after": pet.health},
     )
-    add_event(PET_ID, med_event, pet.version - 1)
+    add_event(PET_ID, med_event, pet.version)
 
     logger.info(
         "Medicate action",

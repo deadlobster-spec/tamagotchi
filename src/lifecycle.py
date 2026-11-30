@@ -213,7 +213,7 @@ def handle_death_handler(event: dict, context) -> dict:
             f"{pet.name} has passed away 💀",
             {"age_ticks": pet.age_ticks, "stage": pet.stage},
         )
-        add_event(pet_id, death_event, pet.version - 1)
+        add_event(pet_id, death_event, pet.version)
 
         # Send notification
         send_lifecycle_notification(
