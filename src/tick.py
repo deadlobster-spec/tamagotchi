@@ -266,6 +266,7 @@ def trigger_state_machine(
                 "died": died,
                 "evolved": evolved,
                 "got_sick": got_sick,
+                "revival": False,
             },
             "pet_state": {
                 "stage": pet.stage,
@@ -273,6 +274,7 @@ def trigger_state_machine(
                 "is_sick": pet.is_sick,
                 "illness_type": pet.illness_type,
                 "age_ticks": pet.age_ticks,
+                "name": pet.name,
             },
         }
 

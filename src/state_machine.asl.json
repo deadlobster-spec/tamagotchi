@@ -8,23 +8,55 @@
       "Type": "Choice",
       "Choices": [
         {
-          "Variable": "$.trigger.died",
-          "BooleanEquals": true,
+          "And": [
+            {
+              "Variable": "$.trigger.died",
+              "IsPresent": true
+            },
+            {
+              "Variable": "$.trigger.died",
+              "BooleanEquals": true
+            }
+          ],
           "Next": "HandleDeath"
         },
         {
-          "Variable": "$.trigger.revival",
-          "BooleanEquals": true,
+          "And": [
+            {
+              "Variable": "$.trigger.revival",
+              "IsPresent": true
+            },
+            {
+              "Variable": "$.trigger.revival",
+              "BooleanEquals": true
+            }
+          ],
           "Next": "HandleRevival"
         },
         {
-          "Variable": "$.trigger.evolved",
-          "BooleanEquals": true,
+          "And": [
+            {
+              "Variable": "$.trigger.evolved",
+              "IsPresent": true
+            },
+            {
+              "Variable": "$.trigger.evolved",
+              "BooleanEquals": true
+            }
+          ],
           "Next": "EvolveStage"
         },
         {
-          "Variable": "$.trigger.got_sick",
-          "BooleanEquals": true,
+          "And": [
+            {
+              "Variable": "$.trigger.got_sick",
+              "IsPresent": true
+            },
+            {
+              "Variable": "$.trigger.got_sick",
+              "BooleanEquals": true
+            }
+          ],
           "Next": "NotifySickness"
         }
       ],

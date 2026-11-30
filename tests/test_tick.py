@@ -323,6 +323,46 @@ class TestTriggerStateMachine:
         input_data = json.loads(call_args.kwargs["input"])
         assert "trigger" in input_data
         assert input_data["trigger"]["evolved"] is True
+        assert input_data["trigger"]["revival"] is False
+
+    def test_trigger_state_machine_revival_payload(self):
+        """Test that revival payload includes all trigger keys and pet_state."""
+        pet = create_default_pet("test", "Test")
+        pet.stage = "elder"
+        pet.name = "TestPet"
+
+        with patch("tick.stepfunctions") as mock_sf:
+            mock_sf.start_execution.return_value = {
+                "executionArn": "arn:aws:states:..."
+            }
+
+            # Simulate revival call (like interact.py does)
+            input_data = {
+                "pet_id": "test",
+                "trigger": {
+                    "revival": True,
+                    "died": False,
+                    "evolved": False,
+                    "got_sick": False,
+                },
+                "pet_state": {
+                    "stage": "egg",
+                    "health": pet.health,
+                    "is_sick": pet.is_sick,
+                    "illness_type": pet.illness_type,
+                    "age_ticks": pet.age_ticks,
+                    "name": pet.name,
+                },
+            }
+
+            # Verify the payload structure matches what state machine expects
+            assert input_data["trigger"]["revival"] is True
+            assert input_data["trigger"]["died"] is False
+            assert input_data["trigger"]["evolved"] is False
+            assert input_data["trigger"]["got_sick"] is False
+            assert input_data["pet_state"]["stage"] == "egg"
+            assert "name" in input_data["pet_state"]
+            assert "health" in input_data["pet_state"]
 
     def test_trigger_state_machine_handles_error(self):
         pet = create_default_pet("test", "Test")

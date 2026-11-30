@@ -309,13 +309,27 @@ def handle_revive(request_id: str, event: dict) -> dict:
     # Trigger Step Functions revival flow
     if STATE_MACHINE_ARN:
         try:
+            # Send complete payload with all trigger keys for consistency
+            # State machine DetermineTrigger uses IsPresent checks
             stepfunctions.start_execution(
                 stateMachineArn=STATE_MACHINE_ARN,
                 input=json.dumps(
                     {
                         "pet_id": PET_ID,
-                        "trigger": {"revival": True},
-                        "pet_state": {"stage": "egg"},
+                        "trigger": {
+                            "revival": True,
+                            "died": False,
+                            "evolved": False,
+                            "got_sick": False,
+                        },
+                        "pet_state": {
+                            "stage": "egg",
+                            "health": pet.health,
+                            "is_sick": pet.is_sick,
+                            "illness_type": pet.illness_type,
+                            "age_ticks": pet.age_ticks,
+                            "name": pet.name,
+                        },
                     }
                 ),
             )
