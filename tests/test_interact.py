@@ -366,6 +366,96 @@ class TestMainHandler:
         assert body["error"] == "PET_DEAD"
 
 
+class TestAchievementUnlocking:
+    """Tests to verify achievements unlock correctly on interactions."""
+
+    def test_feed_unlocks_first_meal_achievement(self, sample_pet_state):
+        """Test that first feed unlocks 'first_meal' achievement."""
+        sample_pet_state.hunger = 50
+        sample_pet_state.happiness = 50
+        sample_pet_state.feed_count = 0
+        sample_pet_state.achievements = []
+        sample_pet_state.version = 1
+        sample_pet_state.is_alive = True
+
+        with patch("interact.get_pet", return_value=sample_pet_state), \
+             patch("interact.put_pet", return_value=sample_pet_state), \
+             patch("interact.add_event", return_value=sample_pet_state):
+
+            result = handle_feed("req-123", {})
+
+        assert result["statusCode"] == 200
+        body = json.loads(result["body"])
+        assert body["success"] is True
+        assert "first_meal" in body["new_achievements"]
+        # API returns achievements as detail objects with 'unlocked' property
+        unlocked_ids = [a["id"] for a in body["pet"]["achievements"] if a["unlocked"]]
+        assert "first_meal" in unlocked_ids
+
+    def test_feed_does_not_duplicate_first_meal(self, sample_pet_state):
+        """Test that subsequent feeds don't duplicate first_meal achievement."""
+        sample_pet_state.hunger = 50
+        sample_pet_state.happiness = 50
+        sample_pet_state.feed_count = 1
+        sample_pet_state.achievements = ["first_meal"]
+        sample_pet_state.version = 1
+        sample_pet_state.is_alive = True
+
+        with patch("interact.get_pet", return_value=sample_pet_state), \
+             patch("interact.put_pet", return_value=sample_pet_state), \
+             patch("interact.add_event", return_value=sample_pet_state):
+
+            result = handle_feed("req-123", {})
+
+        assert result["statusCode"] == 200
+        body = json.loads(result["body"])
+        assert "first_meal" not in body["new_achievements"]
+        unlocked_ids = [a["id"] for a in body["pet"]["achievements"] if a["unlocked"]]
+        assert unlocked_ids.count("first_meal") == 1
+
+    def test_play_unlocks_best_friend_achievement(self, sample_pet_state):
+        """Test that 50 plays unlocks 'best_friend' achievement."""
+        sample_pet_state.happiness = 50
+        sample_pet_state.hunger = 50
+        sample_pet_state.play_count = 49
+        sample_pet_state.achievements = []
+        sample_pet_state.version = 1
+        sample_pet_state.is_alive = True
+
+        with patch("interact.get_pet", return_value=sample_pet_state), \
+             patch("interact.put_pet", return_value=sample_pet_state), \
+             patch("interact.add_event", return_value=sample_pet_state):
+
+            result = handle_play("req-123", {})
+
+        assert result["statusCode"] == 200
+        body = json.loads(result["body"])
+        assert "best_friend" in body["new_achievements"]
+        unlocked_ids = [a["id"] for a in body["pet"]["achievements"] if a["unlocked"]]
+        assert "best_friend" in unlocked_ids
+
+    def test_medicate_unlocks_cloud_medic_achievement(self, sample_pet_state):
+        """Test that 10 medicates unlocks 'cloud_medic' achievement."""
+        sample_pet_state.is_sick = True
+        sample_pet_state.health = 50
+        sample_pet_state.medicate_count = 9
+        sample_pet_state.achievements = []
+        sample_pet_state.version = 1
+        sample_pet_state.is_alive = True
+
+        with patch("interact.get_pet", return_value=sample_pet_state), \
+             patch("interact.put_pet", return_value=sample_pet_state), \
+             patch("interact.add_event", return_value=sample_pet_state):
+
+            result = handle_medicate("req-123", {})
+
+        assert result["statusCode"] == 200
+        body = json.loads(result["body"])
+        assert "cloud_medic" in body["new_achievements"]
+        unlocked_ids = [a["id"] for a in body["pet"]["achievements"] if a["unlocked"]]
+        assert "cloud_medic" in unlocked_ids
+
+
 class TestActionHandlerVersionHandling:
     """Tests to verify action handlers handle version correctly without concurrency errors."""
 

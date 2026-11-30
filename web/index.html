@@ -707,9 +707,14 @@
     }
 
     function renderAchievements(pet) {
-      const unlocked = new Set(pet.achievements || []);
+      // API returns achievements as detail objects with 'unlocked' property
+      const unlockedIds = new Set(
+        (pet.achievements || [])
+          .filter(a => a.unlocked)
+          .map(a => a.id)
+      );
       els.achievementGrid.innerHTML = ACHIEVEMENT_DEFS.map(ach => `
-        <div class="achievement ${unlocked.has(ach.id) ? 'unlocked' : 'locked'}" title="${ach.desc}">
+        <div class="achievement ${unlockedIds.has(ach.id) ? 'unlocked' : 'locked'}" title="${ach.desc}">
           <span class="achievement-icon">${ach.icon}</span>
           <span class="achievement-name">${ach.name}</span>
         </div>
