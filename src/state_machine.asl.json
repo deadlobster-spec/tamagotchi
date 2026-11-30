@@ -66,7 +66,7 @@
       "Type": "Task",
       "Resource": "${HandleDeathFunctionArn}",
       "Parameters": {
-        "pet_id": "$.pet_id"
+        "pet_id.$": "$.pet_id"
       },
       "Next": "NotifyDeath",
       "Catch": [
@@ -85,9 +85,9 @@
         "title": "Tamagotchi: Pet Deceased",
         "message": "Your pet has passed away.",
         "pet_state": {
-          "name": "$.pet_state.name",
-          "stage": "$.pet_state.stage",
-          "age_ticks": "$.pet_state.age_ticks"
+          "name.$": "$.pet_state.name",
+          "stage.$": "$.pet_state.stage",
+          "age_ticks.$": "$.pet_state.age_ticks"
         }
       },
       "Next": "CheckMilestones",
@@ -103,7 +103,7 @@
       "Type": "Task",
       "Resource": "${HandleRevivalFunctionArn}",
       "Parameters": {
-        "pet_id": "$.pet_id"
+        "pet_id.$": "$.pet_id"
       },
       "Next": "NotifyRevival",
       "Catch": [
@@ -122,7 +122,7 @@
         "title": "Tamagotchi: Pet Revived",
         "message": "Your pet has been revived!",
         "pet_state": {
-          "name": "$.pet_state.name",
+          "name.$": "$.pet_state.name",
           "stage": "egg"
         }
       },
@@ -139,7 +139,7 @@
       "Type": "Task",
       "Resource": "${EvolveStageFunctionArn}",
       "Parameters": {
-        "pet_id": "$.pet_id"
+        "pet_id.$": "$.pet_id"
       },
       "Next": "NotifyEvolution",
       "Catch": [
@@ -158,8 +158,8 @@
         "title": "Tamagotchi: Evolution!",
         "message": "Your pet has evolved!",
         "pet_state": {
-          "name": "$.pet_state.name",
-          "stage": "$.pet_state.stage"
+          "name.$": "$.pet_state.name",
+          "stage.$": "$.pet_state.stage"
         }
       },
       "Next": "CheckMilestones",
@@ -179,10 +179,10 @@
         "title": "Tamagotchi: Pet Sick",
         "message": "Your pet has fallen ill!",
         "pet_state": {
-          "name": "$.pet_state.name",
-          "stage": "$.pet_state.stage",
+          "name.$": "$.pet_state.name",
+          "stage.$": "$.pet_state.stage",
           "is_sick": true,
-          "illness_type": "$.pet_state.illness_type"
+          "illness_type.$": "$.pet_state.illness_type"
         }
       },
       "Next": "CheckMilestones",
@@ -198,7 +198,7 @@
       "Type": "Task",
       "Resource": "${CheckMilestonesFunctionArn}",
       "Parameters": {
-        "pet_id": "$.pet_id"
+        "pet_id.$": "$.pet_id"
       },
       "Next": "Done",
       "Catch": [

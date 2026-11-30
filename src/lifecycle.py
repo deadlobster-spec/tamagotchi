@@ -266,11 +266,11 @@ def handle_revival_handler(event: dict, context) -> dict:
         pet.achievements = achievements
         pet.revival_count = revival_count
 
-        # Add revival event
+        # Add revival event - use pet.version (not pet.version - 1) because reset_pet writes version=1
         revive_event = PetEvent.create(
             "revived", f"{pet_name} was revived! 🔥", {"revival_count": revival_count}
         )
-        add_event(pet_id, revive_event, pet.version - 1)
+        add_event(pet_id, revive_event, pet.version)
 
         # Check for Phoenix/Immortal achievements
         new_achievements = []
@@ -284,9 +284,10 @@ def handle_revival_handler(event: dict, context) -> dict:
                     pet.achievements.append(ach["id"])
 
         if new_achievements:
+            expected_version = pet.version
             pet.version += 1
-            # Update in DB
-            table.put_item(Item=pet.to_dynamodb_item())
+            # Update in DB with optimistic locking
+            pet = put_pet(pet, expected_version)
 
             for ach_id in new_achievements:
                 ach = next(a for a in ACHIEVEMENT_CATALOG if a["id"] == ach_id)
@@ -295,7 +296,8 @@ def handle_revival_handler(event: dict, context) -> dict:
                     f"Achievement unlocked: {ach['name']} {ach['icon']}",
                     {"achievement_id": ach_id},
                 )
-                add_event(pet_id, ach_event, pet.version - 1)
+                # Use pet.version (not -1) because put_pet just wrote the new version
+                add_event(pet_id, ach_event, pet.version)
 
         # Send notification
         send_lifecycle_notification(
