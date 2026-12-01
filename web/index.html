@@ -484,19 +484,20 @@
     scene.background = new THREE.Color(0x05070b);
     scene.fog = new THREE.FogExp2(0x070a10, 0.036);
 
-    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 80);
-    camera.position.set(0, 2.2, 7.8);
-    camera.lookAt(0, 1.45, 0);
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 1.65, 10.5);
+    camera.lookAt(0, 1.35, 0);
 
-    /* Lighting — eclipse top rim + subtle cool moon ambient */
-    scene.add(new THREE.HemisphereLight(0x50607a, 0x06080c, 0.65));
-    const eclipseLight = new THREE.PointLight(0xffe7bd, 18, 22, 1.6);
-    eclipseLight.position.set(0, 4.4, -0.5);
-    scene.add(eclipseLight);
+    /* Lighting — soft overhead-back directional rim + cool moon ambient */
+    scene.add(new THREE.HemisphereLight(0x3a4860, 0x05070a, 0.55));
+    const directionalLight = new THREE.DirectionalLight(0xffe6bd, 2.2);
+    directionalLight.position.set(0, 7.5, -5.0);
+    scene.add(directionalLight);
 
-    const rimLight = new THREE.DirectionalLight(0xfff0d4, 1.8);
-    rimLight.position.set(0, 6, -4);
-    scene.add(rimLight);
+    // Subtle warm rim glow from below (eclipse reflection)
+    const bottomRimLight = new THREE.DirectionalLight(0xfff0d4, 0.6);
+    bottomRimLight.position.set(0, -3.0, -3.0);
+    scene.add(bottomRimLight);
 
     /* ============================================================
        2. STARRY SKY, MILKY WAY & DISTANT BASALT HORIZON
@@ -520,11 +521,16 @@
           vec2 i = floor(p), f = fract(p);
           f = f * f * (3.0 - 2.0 * f);
           return mix(mix(hash(i), hash(i+vec2(1.0, 0.0)), f.x),
-                     mix(hash(i+vec2(0.0, 1.0)), hash(i+vec2(1,1)), f.x), f.y);
+                     mix(hash(i+vec2(0.0, 1.0)), hash(i+vec2(1.0, 1.0)), f.x), f.y);
         }
         float fbm(vec2 p){
           float v = 0.0, a = 0.5;
           for(int i=0;i<4;i++){ v += a * noise(p); p *= 2.04; a *= 0.5; }
+          return v;
+        }
+        float ridged(vec2 p){
+          float v = 0.0, a = 0.5;
+          for(int i=0;i<4;i++){ v += a * (1.0 - abs(noise(p))); p *= 2.0; a *= 0.5; }
           return v;
         }
         void main() {
@@ -536,6 +542,16 @@
           vec2 uv = vec2(atan(d.x, -d.z), d.y);
           float band = exp(-pow((uv.x - 0.58 + uv.y * 0.65) * 3.2, 2.0)) * smoothstep(0.0, 0.4, d.y);
           float dust = fbm(uv * 6.5 + vec2(0.0, uTime * 0.004));
+          sky += vec3(0.24, 0.21, 0.19) * band * dust * 0.7;
+
+          // Procedural basalt mountain ridges on left/right horizon
+          float ridgeL = ridged(vec2(uv.x * 3.0 + 1.2, uTime * 0.02));
+          float ridgeR = ridged(vec2(uv.x * 3.0 - 1.2, uTime * 0.015));
+          float ridgeMask = exp(-abs(uv.y) * 12.0) * smoothstep(0.02, 0.12, d.y);
+          sky += vec3(0.06, 0.07, 0.09) * (ridgeL + ridgeR) * ridgeMask * 0.6;
+
+          // Milky Way dust band
+          float milky = fbm(uv * 6.5 + vec2(0.0, uTime * 0.004));
           sky += vec3(0.24, 0.21, 0.19) * band * dust * 0.7;
 
           // Warm horizon atmospheric glow
@@ -590,7 +606,7 @@
        3. OVERHEAD TOTAL SOLAR ECLIPSE & VOLUMETRIC MIST SHAFT
        ============================================================ */
     const eclipseGroup = new THREE.Group();
-    eclipseGroup.position.set(0, 4.95, -5.2);
+    eclipseGroup.position.set(0, 6.45, -7.0);
     scene.add(eclipseGroup);
 
     const coronaMat = new THREE.ShaderMaterial({
@@ -623,11 +639,11 @@
         }
       `
     });
-    eclipseGroup.add(new THREE.Mesh(new THREE.PlaneGeometry(6.8, 6.8), coronaMat));
+    eclipseGroup.add(new THREE.Mesh(new THREE.PlaneGeometry(8.4, 8.4), coronaMat));
 
     // Pitch-black eclipsing moon disc
     const moonDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(1.40, 48),
+      new THREE.CircleGeometry(1.45, 48),
       new THREE.MeshBasicMaterial({ color: 0x050608 })
     );
     moonDisc.position.z = 0.02;
@@ -673,9 +689,16 @@
         }
       `
     });
-    const mistPlane = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 6.2), mistMat);
-    mistPlane.position.set(0, 2.55, -2.8);
+    const mistPlane = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 7.2), mistMat);
+    mistPlane.position.set(0, 3.2, -3.6);
     scene.add(mistPlane);
+
+    // Second mist layer for depth
+    const mistPlane2 = new THREE.Mesh(new THREE.PlaneGeometry(9.0, 7.8), mistMat);
+    mistPlane2.position.set(0, 2.8, -3.2);
+    mistPlane2.material = mistPlane2.material.clone();
+    mistPlane2.material.opacity = 0.6;
+    scene.add(mistPlane2);
 
     /* ============================================================
        4. MATTE-OBSIDIAN MOCHI + CURSOR-TRACKING EYES (+ REFLECTION)
@@ -683,18 +706,18 @@
     function buildMochiRig(isReflection = false) {
       const root = new THREE.Group();
 
-      // Soft flat-bottomed mochi dome geometry
-      const geo = new THREE.SphereGeometry(0.88, 42, 32);
+      // Soft flat-bottomed mochi dome geometry — radius 0.62, slightly widened/flattened
+      const geo = new THREE.SphereGeometry(0.62, 42, 32);
       const pos = geo.attributes.position;
       for (let i = 0; i < pos.count; i++) {
         let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
         // Slightly wider base & gentle flattened bottom
         if (y < 0) {
-          y *= 0.80;
-          x *= 1.05;
-          z *= 1.02;
+          y *= 0.75;
+          x *= 1.1;
+          z *= 1.05;
         } else {
-          x *= 1.02;
+          x *= 1.03;
         }
         pos.setXYZ(i, x, y, z);
       }
@@ -702,46 +725,87 @@
 
       const bodyMat = isReflection
         ? new THREE.MeshBasicMaterial({ color: 0x050608 })
-        : new THREE.MeshStandardMaterial({
-            color: 0x08090c,
-            roughness: 0.34,
-            metalness: 0.16
+        : new THREE.MeshPhysicalMaterial({
+            color: 0x07080b,
+            roughness: 0.48,
+            metalness: 0.12,
+            clearcoat: 0.2,
+            clearcoatRoughness: 0.55
           });
 
       const body = new THREE.Mesh(geo, bodyMat);
       root.add(body);
 
+      // Subtle warm Fresnel rim glow (soft top-edge glow)
+      const rimGeo = new THREE.SphereGeometry(0.64, 32, 24);
+      const rimMat = new THREE.MeshBasicMaterial({
+        color: 0xffe6bd,
+        transparent: true,
+        opacity: 0.08,
+        side: THREE.BackSide,
+        depthWrite: false
+      });
+      const rimMesh = new THREE.Mesh(rimGeo, rimMat);
+      root.add(rimMesh);
+
       // Eye pivot sits at Mochi center so rotating it glides eyes along the curved face!
       const eyeRig = new THREE.Group();
-      const eyeGeo = new THREE.SphereGeometry(0.088, 16, 16);
-      eyeGeo.scale(0.82, 1.15, 0.45);
+      const eyeGeo = new THREE.SphereGeometry(0.075, 16, 16);
+      eyeGeo.scale(0.75, 1.2, 0.4);
       const eyeMat = new THREE.MeshBasicMaterial({
         color: isReflection ? 0xd8dce6 : 0xffffff
       });
 
       const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
-      leftEye.position.set(-0.21, 0.08, 0.86);
+      leftEye.position.set(-0.15, 0.05, 0.62);
       const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
-      rightEye.position.set(0.21, 0.08, 0.86);
+      rightEye.position.set(0.15, 0.05, 0.62);
       eyeRig.add(leftEye, rightEye);
       root.add(eyeRig);
 
-      return { root, body, eyeRig, leftEye, rightEye, eyeMat };
+      // Soft radial halo sprites behind eyes for subtle glow
+      const haloGeo = new THREE.PlaneGeometry(0.3, 0.3);
+      const haloMat = new THREE.SpriteMaterial({
+        color: 0xffe6bd,
+        transparent: true,
+        opacity: 0.12,
+        depthWrite: false
+      });
+      const leftHalo = new THREE.Sprite(haloMat);
+      leftHalo.scale.set(0.35, 0.35, 0.35);
+      leftHalo.position.set(-0.15, 0.05, 0.61);
+      root.add(leftHalo);
+      const rightHalo = new THREE.Sprite(haloMat);
+      rightHalo.scale.set(0.35, 0.35, 0.35);
+      rightHalo.position.set(0.15, 0.05, 0.61);
+      root.add(rightHalo);
+
+      return { root, body, eyeRig, leftEye, rightEye, eyeMat, halos: [leftHalo, rightHalo] };
     }
 
     const mochi = buildMochiRig(false);
-    mochi.root.position.set(0, 1.52, 0);
+    mochi.root.position.set(0, 1.45, 0);
     scene.add(mochi.root);
 
-    // Lightweight mirrored Mochi underneath the water plane
-    const mochiRef = buildMochiRig(true);
-    mochiRef.root.scale.set(1, -1, 1);
-    mochiRef.root.position.set(0, -1.52, 0);
-    scene.add(mochiRef.root);
+    // Note: Reflection handled by planar reflection render target — no duplicate mochiRef needed
 
     /* ============================================================
-       5. MOVING OBSIDIAN ASH & ECLIPSE DUST PARTICLES AROUND MOCHI
+       4. SOFT ROUND PARTICLES (canvas radial gradient texture)
        ============================================================ */
+    // 32x32 radial gradient circle texture
+    const particleCanvas = document.createElement('canvas');
+    particleCanvas.width = 32;
+    particleCanvas.height = 32;
+    const pctx = particleCanvas.getContext('2d');
+    const grad = pctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.4, 'rgba(255,255,255,0.6)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    pctx.fillStyle = grad;
+    pctx.fillRect(0, 0, 32, 32);
+    const particleTex = new THREE.CanvasTexture(particleCanvas);
+    particleTex.colorSpace = THREE.SRGBColorSpace;
+
     function createDriftingParticles(count, colorHex, size, opacity, spreadXZ, minY, maxY) {
       const geo = new THREE.BufferGeometry();
       const positions = new Float32Array(count * 3);
@@ -758,11 +822,13 @@
       }
       geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
       const mat = new THREE.PointsMaterial({
+        map: particleTex,
         color: colorHex,
         size,
         transparent: true,
         opacity,
-        depthWrite: false
+        depthWrite: false,
+        alphaTest: 0.01
       });
       const points = new THREE.Points(geo, mat);
       points.userData = { seeds, minY, maxY };
@@ -770,32 +836,88 @@
       return points;
     }
 
-    // Dark floating obsidian flecks (exact look from the screenshot)
-    const ashParticles = createDriftingParticles(110, 0x0b0c10, 0.085, 0.85, 2.2, 0.4, 4.4);
+    // Dark floating obsidian flecks
+    const ashParticles = createDriftingParticles(120, 0x0b0c10, 0.085, 0.85, 2.2, 0.4, 4.4);
     // Faint warm golden dust motes in the eclipse shaft
-    const goldParticles = createDriftingParticles(55, 0xe8c992, 0.045, 0.55, 2.8, 0.3, 4.6);
+    const goldParticles = createDriftingParticles(65, 0xe8c992, 0.045, 0.55, 2.8, 0.3, 4.6);
 
     /* ============================================================
        5. CENTRAL STONE PLINTH, INFINITY BASIN & RIPPLING WATER
        ============================================================ */
-    const plinth = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.42, 1.48, 0.24, 48),
-      new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.92, metalness: 0.05 })
-    );
-    plinth.position.set(0, 0.06, 0);
-    scene.add(plinth);
+    // Procedural charcoal-basalt stone texture for plinth (256x256 canvas)
+    const stoneCanvas = document.createElement('canvas');
+    stoneCanvas.width = 256;
+    stoneCanvas.height = 256;
+    const ctx = stoneCanvas.getContext('2d');
+    const imgData = ctx.createImageData(256, 256);
+    const data = imgData.data;
+    for (let i = 0; i < data.length; i += 4) {
+      const x = (i / 4) % 256;
+      const y = Math.floor(i / 4 / 256);
+      const noise = Math.random() * 0.15 + 0.05;
+      const base = 28 + noise * 20;
+      data[i] = base * 0.85;     // R
+      data[i + 1] = base * 0.88; // G
+      data[i + 2] = base * 0.95; // B
+      data[i + 3] = 255;
+    }
+    ctx.putImageData(imgData, 0, 0);
+    const stoneTex = new THREE.CanvasTexture(stoneCanvas);
+    stoneTex.wrapS = THREE.RepeatWrapping;
+    stoneTex.wrapT = THREE.RepeatWrapping;
+    stoneTex.repeat.set(2, 1);
+    stoneTex.colorSpace = THREE.SRGBColorSpace;
 
-    // Subtle dark architectural infinity-pool basin rim in background
-    const rimMat = new THREE.MeshBasicMaterial({ color: 0x0c0e13 });
-    const backRim = new THREE.Mesh(new THREE.BoxGeometry(24, 0.14, 0.26), rimMat);
-    backRim.position.set(0, 0.02, -6.4);
-    const leftRim = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 16), rimMat);
-    leftRim.position.set(-11.8, 0.02, 1.5);
+    // Plinth: open-ended cylinder wall + separate top cap (no bottom cap)
+    const plinthWall = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.35, 1.35, 0.14, 64, 1, true),
+      new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.85, metalness: 0.02 })
+    );
+    plinthWall.position.set(0, 0.07, 0);
+    scene.add(plinthWall);
+
+    // Top cap (upward-facing, FrontSide so reflection camera sees it)
+    const capGeo = new THREE.CircleGeometry(1.35, 64);
+    const capMat = new THREE.MeshStandardMaterial({
+      map: stoneTex,
+      roughness: 0.85,
+      metalness: 0.02,
+      side: THREE.FrontSide
+    });
+    const plinthCap = new THREE.Mesh(capGeo, capMat);
+    plinthCap.rotation.x = -Math.PI / 2;
+    plinthCap.position.set(0, 0.14, 0);
+    scene.add(plinthCap);
+
+    // Sleek low infinity-pool horizon ledge
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0x080a0f, roughness: 0.95, metalness: 0.0 });
+    const backRim = new THREE.Mesh(new THREE.BoxGeometry(29, 0.08, 0.2), rimMat);
+    backRim.position.set(0, 0.03, -7.8);
+    const leftRim = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.08, 18), rimMat);
+    leftRim.position.set(-14.5, 0.03, 0.5);
     const rightRim = leftRim.clone();
-    rightRim.position.x = 11.8;
+    rightRim.position.x = 14.5;
     scene.add(backRim, leftRim, rightRim);
 
-    // Custom GLSL Rippling Water Plane (analytic concentric rings + eclipse reflection)
+    // ============================================================
+    // 2. REAL RIPPLING REFLECTIVE WATER (512x512 Planar Reflection)
+    // ============================================================
+    const reflectRT = new THREE.WebGLRenderTarget(512, 512, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      format: THREE.RGBAFormat,
+      type: THREE.UnsignedByteType
+    });
+    const biasMatrix = new THREE.Matrix4().set(
+      0.5, 0.0, 0.0, 0.5,
+      0.0, 0.5, 0.0, 0.5,
+      0.0, 0.0, 0.5, 0.5,
+      0.0, 0.0, 0.0, 1.0
+    );
+    const reflectCam = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+    reflectCam.up.set(0, 1, 0);
+
+    // Water material with planar reflection + analytic ripples + Fresnel
     const waterMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -803,28 +925,35 @@
         uTime: { value: 0 },
         uEclipsePower: { value: 1.0 },
         uPulseAge: { value: 10.0 },
-        uPulseAmp: { value: 0.0 }
+        uPulseAmp: { value: 0.0 },
+        uReflectTexture: { value: reflectRT.texture },
+        uTextureMatrix: { value: new THREE.Matrix4() }
       },
       vertexShader: `
         varying vec3 vWorldPos;
+        varying vec4 vReflectUv;
         void main() {
           vec4 wp = modelMatrix * vec4(position, 1.0);
           vWorldPos = wp.xyz;
+          vReflectUv = uTextureMatrix * wp;
           gl_Position = projectionMatrix * viewMatrix * wp;
         }
       `,
       fragmentShader: `
         varying vec3 vWorldPos;
+        varying vec4 vReflectUv;
         uniform float uTime;
         uniform float uEclipsePower;
         uniform float uPulseAge;
         uniform float uPulseAmp;
+        uniform sampler2D uReflectTexture;
+        uniform mat4 uTextureMatrix;
 
         void main() {
           vec2 p = vWorldPos.xz;
           float r = length(p);
 
-          // Continuous concentric ripples emanating from circular stone plinth
+          // Continuous concentric ripples emanating from circular stone plinth (radius ~1.35)
           float ringMask = smoothstep(1.30, 1.60, r);
           float w1 = sin(r * 11.5 - uTime * 2.15) * exp(-max(r - 1.4, 0.0) * 0.34);
           float w2 = sin(r * 19.0 - uTime * 3.10 + 1.4) * 0.35 * exp(-max(r - 1.4, 0.0) * 0.46);
@@ -835,6 +964,23 @@
 
           float wave = (w1 + w2 + pw) * ringMask;
 
+          // Perturbed surface normal from wave gradient
+          float eps = 0.015;
+          float dw1_dr = cos(r * 11.5 - uTime * 2.15) * 11.5 * exp(-max(r - 1.4, 0.0) * 0.34)
+                       - w1 * 0.34 * step(r, 1.4);
+          float dw2_dr = cos(r * 19.0 - uTime * 3.10 + 1.4) * 19.0 * 0.35 * exp(-max(r - 1.4, 0.0) * 0.46)
+                       - w2 * 0.46 * step(r, 1.4);
+          float dpw_dr = cos((r - pr) * 14.0) * 14.0 * exp(-abs(r - pr) * 1.7) * exp(-uPulseAge * 0.85) * uPulseAmp
+                       - pw * 1.7 * sign(r - pr);
+          float dw_dr = (dw1_dr + dw2_dr + dpw_dr) * ringMask;
+          vec2 N = normalize(vec2(-dw_dr * p.x / max(r, 0.001), -dw_dr * p.y / max(r, 0.001)));
+          N = normalize(vec2(N.x, 1.0) * 0.085 + vec2(0.0, 1.0) * 0.915); // blend with upward
+
+          // Distort reflection UV
+          vec2 refUV = vReflectUv.xy / vReflectUv.w + N.xy * vec2(0.085, 0.14);
+          refUV = clamp(refUV, vec2(0.002), vec2(0.998));
+          vec4 reflectColor = texture2D(uReflectTexture, refUV);
+
           // Broken golden eclipse ring reflection aligned around Mochi's water reflection
           vec2 refCoord = vec2(p.x + wave * 0.36, (p.z - 3.65) * 0.72 + wave * 0.18);
           float ringDist = abs(length(refCoord) - 1.42);
@@ -844,34 +990,36 @@
           // Subtle silver-gold highlights along concentric ripple crests
           float crest = smoothstep(0.25, 0.95, w1 + pw) * ringMask * exp(-r * 0.24);
 
-          vec3 waterCol = vec3(0.03, 0.04, 0.055);
-          // Subtle horizon sky sheen in the back water
+          // Fresnel term
+          vec3 V = normalize(-vWorldPos);
+          float fresnel = 0.08 + 0.92 * pow(1.0 - max(dot(N, V), 0.0), 3.2);
+
+          vec3 waterCol = vec3(0.04, 0.06, 0.09);
           waterCol += vec3(0.08, 0.10, 0.13) * smoothstep(2.0, -7.0, p.z) * 0.7;
 
           vec3 gold = vec3(0.97, 0.85, 0.62);
           vec3 col = waterCol
-                   + gold * (coronaRef * uEclipsePower + crest * 0.34 * uEclipsePower)
-                   + vec3(0.28, 0.33, 0.42) * crest * 0.28;
+                   + vec3(1.0, 0.95, 0.85) * coronaRef * uEclipsePower
+                   + vec3(1.0, 0.92, 0.78) * crest * 0.38 * uEclipsePower;
 
-          // Semi-transparent over Mochi's reflection zone so mirrored Mochi & eyes show cleanly
-          float mochiZone = exp(-pow(p.x * 0.75, 2.0) - pow((p.z - 3.2) * 0.55, 2.0));
-          float alpha = mix(0.88, 0.42, mochiZone);
+          float mochiZone = exp(-pow(vWorldPos.x * 0.75, 2.0) - pow((vWorldPos.z - 3.2) * 0.55, 2.0));
+          float alpha = mix(0.92, 0.45, mochiZone);
           alpha = clamp(alpha + coronaRef * 0.65 + crest * 0.22, 0.35, 0.98);
+          alpha *= smoothstep(20.0, 10.0, length(vWorldPos.xz));
 
-          // Fade smoothly at outer edges
-          alpha *= smoothstep(18.0, 9.0, r);
           gl_FragColor = vec4(col, alpha);
         }
       `
     });
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(36, 36), waterMat);
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(42, 42), waterMat);
     water.rotation.x = -Math.PI / 2;
     water.position.y = 0;
     scene.add(water);
 
     /* ============================================================
        6. CURSOR EYE-TRACKING, BLINKING, PARALLAX & ACTION PHYSICS
-       ============================================================ */
+       ============================================================
+       Note: Planar reflection render target is set up above (waterMat uses reflectRT)
     const pointer = { x: 0, y: 0, lastMove: performance.now() };
     const gaze = { eyeX: 0, eyeY: 0, bodyX: 0, bodyY: 0, camX: 0, camY: 0 };
     const physics = {
@@ -972,6 +1120,9 @@
         const blinkScale = performance.now() < physics.blinkUntil ? 0.07 : 1.0;
         mochi.leftEye.scale.y += (blinkScale - mochi.leftEye.scale.y) * 0.45;
         mochi.rightEye.scale.y = mochi.leftEye.scale.y;
+        // Halos follow eyes
+        mochi.halos[0].position.set(-0.15, 0.05, 0.61 - (1 - mochi.leftEye.scale.y) * 0.01);
+        mochi.halos[1].position.set(0.15, 0.05, 0.61 - (1 - mochi.rightEye.scale.y) * 0.01);
       }
 
       // Hover bob + elastic spring bounce
@@ -981,23 +1132,46 @@
       physics.squash += (1.0 - physics.squash) * 0.12;
 
       const hoverBob = physics.isAlive ? Math.sin(t * 1.45 * physics.moodEnergy) * 0.085 : -0.35;
-      mochi.root.position.y = 1.52 + hoverBob + physics.bounceY;
+      mochi.root.position.y = 1.45 + hoverBob + physics.bounceY;
       mochi.root.scale.set(2 - physics.squash, physics.squash, 2 - physics.squash);
-
-      // Sync mirrored water reflection Mochi (eyes track cursor in water too!)
-      mochiRef.root.position.y = -mochi.root.position.y;
-      mochiRef.root.rotation.copy(mochi.root.rotation);
-      mochiRef.root.scale.set(mochi.root.scale.x, -mochi.root.scale.y, mochi.root.scale.z);
-      mochiRef.eyeRig.rotation.copy(mochi.eyeRig.rotation);
-      mochiRef.leftEye.scale.y = mochi.leftEye.scale.y;
-      mochiRef.rightEye.scale.y = mochi.rightEye.scale.y;
 
       // Subtle camera parallax for 3D depth
       gaze.camX += (pointer.x * 0.35 - gaze.camX) * 0.03;
       gaze.camY += (pointer.y * 0.16 - gaze.camY) * 0.03;
       camera.position.x = gaze.camX;
       camera.position.y = 2.2 + gaze.camY;
-      camera.lookAt(0, 1.45, 0);
+      camera.lookAt(0, 1.35, 0);
+
+      // ============================================================
+      // PLANAR REFLECTION RENDER PASS
+      // ============================================================
+      // Update reflection camera to mirror main camera across water plane (y=0)
+      reflectCam.position.set(camera.position.x, -camera.position.y, camera.position.z);
+      reflectCam.lookAt(0, -1.35, 0);
+      reflectCam.fov = camera.fov;
+      reflectCam.aspect = camera.aspect;
+      reflectCam.updateProjectionMatrix();
+      reflectCam.updateMatrixWorld();
+
+      // Update texture matrix for water shader
+      waterMat.uniforms.uTextureMatrix.value.multiplyMatrices(
+        biasMatrix,
+        reflectCam.projectionMatrix.clone().multiply(reflectCam.matrixWorldInverse)
+      );
+
+      // Render scene from reflection camera into reflectRT
+      water.visible = false;
+      renderer.setRenderTarget(reflectRT);
+      renderer.render(scene, reflectCam);
+      renderer.setRenderTarget(null);
+      water.visible = true;
+
+      // Subtle camera parallax for 3D depth
+      gaze.camX += (pointer.x * 0.35 - gaze.camX) * 0.03;
+      gaze.camY += (pointer.y * 0.16 - gaze.camY) * 0.03;
+      camera.position.x = gaze.camX;
+      camera.position.y = 2.2 + gaze.camY;
+      camera.lookAt(0, 1.35, 0);
 
       // Animate moving ash & gold particles around Mochi
       physics.particleBurst *= 0.94;
@@ -1026,6 +1200,9 @@
     window.addEventListener('resize', () => {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
+      reflectCam.aspect = camera.aspect;
+      reflectCam.updateProjectionMatrix();
+      reflectRT.setSize(window.innerWidth, window.innerHeight);
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
