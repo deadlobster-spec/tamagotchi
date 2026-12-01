@@ -3,858 +3,1219 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tamagotchi</title>
+  <title>MOCHI // Serverless Virtual Pet</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #1a1a2e;
-      --panel: #16213e;
-      --accent: #e94560;
-      --text: #eaeaea;
-      --text-dim: #888;
-      --bar-bg: #0f0f23;
-      --bar-fill: #e94560;
-      --bar-fill-happy: #4ecdc4;
-      --bar-fill-health: #ffd93d;
-      --border: #2a2a4a;
-      --btn: #2a2a4a;
-      --btn-hover: #3a3a5a;
-      --btn-active: #e94560;
-      --font-mono: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
-    }
-
-    @media (prefers-color-scheme: light) {
-      :root {
-        --bg: #f5f5f0;
-        --panel: #fff;
-        --accent: #c0392b;
-        --text: #2c2c2c;
-        --text-dim: #666;
-        --bar-bg: #eee;
-        --bar-fill: #c0392b;
-        --bar-fill-happy: #16a085;
-        --bar-fill-health: #f39c12;
-        --border: #ddd;
-        --btn: #eee;
-        --btn-hover: #ddd;
-        --btn-active: #c0392b;
-      }
+      --ink: rgba(240, 236, 228, 0.88);
+      --ink-dim: rgba(240, 236, 228, 0.46);
+      --gold: #e8c992;
+      --gold-soft: rgba(232, 201, 146, 0.55);
+      --bg: #050608;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
-    body {
-      font-family: var(--font-mono);
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
       background: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
+      color: var(--ink);
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #scene {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      z-index: 0;
+    }
+
+    /* HUD Overlay */
+    .hud {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      padding: 28px 36px 20px;
       display: flex;
       flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+
+    .brand-title {
+      font-size: 13px;
+      font-weight: 400;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--ink);
+    }
+
+    .brand-sub {
+      margin-top: 5px;
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      color: var(--ink-dim);
+    }
+
+    .nav-top {
+      display: flex;
       align-items: center;
-      padding: 20px;
-      line-height: 1.5;
-    }
-
-    .container {
-      width: 100%;
-      max-width: 480px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-
-    /* Header */
-    header {
-      text-align: center;
-      padding: 16px 0;
-    }
-
-    h1 {
-      font-size: clamp(1.5rem, 5vw, 2.5rem);
-      font-weight: 700;
-      letter-spacing: 0.1em;
-      color: var(--accent);
+      gap: 24px;
+      pointer-events: auto;
+      font-size: 11px;
+      letter-spacing: 0.2em;
       text-transform: uppercase;
     }
 
-    .subtitle {
-      font-size: 0.75rem;
-      color: var(--text-dim);
-      margin-top: 4px;
-      letter-spacing: 0.05em;
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--ink);
+      opacity: 0.85;
     }
 
-    /* LCD Screen */
-    .screen {
-      background: var(--panel);
-      border: 4px solid var(--border);
-      border-radius: 8px;
-      padding: 24px;
+    .status-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--gold);
+      box-shadow: 0 0 10px var(--gold);
+      transition: background 0.3s, box-shadow 0.3s;
+    }
+    .status-dot.offline {
+      background: #666;
+      box-shadow: none;
+    }
+
+    .nav-btn {
+      background: none;
+      border: none;
+      color: var(--ink-dim);
+      font: inherit;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: color 0.25s;
+      padding: 2px 0;
+    }
+    .nav-btn:hover, .nav-btn.active { color: var(--ink); }
+
+    /* Toast feedback */
+    .toast {
+      position: fixed;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-6px);
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      color: var(--gold);
+      opacity: 0;
+      transition: opacity 0.35s, transform 0.35s;
+      pointer-events: none;
+      text-shadow: 0 0 16px rgba(232, 201, 146, 0.35);
+    }
+    .toast.show {
+      opacity: 0.9;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Bottom Region */
+    .hud-bottom {
       position: relative;
-      overflow: hidden;
+      height: 170px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
     }
 
-    .screen::before {
-      content: '';
+    /* Astrolabe Orbital Stat Dial */
+    .astrolabe {
+      width: 220px;
+      height: 148px;
+      pointer-events: none;
+      opacity: 0.92;
+    }
+    .astrolabe text {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 9.5px;
+      letter-spacing: 0.16em;
+      fill: rgba(240, 236, 228, 0.72);
+    }
+    .astrolabe .val {
+      fill: rgba(240, 236, 228, 0.95);
+    }
+    .astrolabe circle.arc {
+      transition: stroke-dashoffset 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Borderless Staggered Water-Edge Action Triggers */
+    .actions-arc {
       position: absolute;
-      top: 0; left: 0; right: 0; bottom: 0;
-      background: repeating-linear-gradient(
-        0deg,
-        transparent,
-        transparent 2px,
-        rgba(0,0,0,0.03) 2px,
-        rgba(0,0,0,0.03) 4px
-      );
+      left: 50%;
+      bottom: 28px;
+      transform: translateX(-50%);
+      width: min(560px, 68vw);
+      height: 110px;
+      pointer-events: none;
+    }
+
+    .action-trigger {
+      position: absolute;
+      pointer-events: auto;
+      background: none;
+      border: none;
+      color: rgba(240, 236, 228, 0.68);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      font-weight: 300;
+      letter-spacing: 0.24em;
+      text-transform: lowercase;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 10px;
+      transition: color 0.3s, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), text-shadow 0.3s;
+    }
+
+    /* Exact organic staggered arc positions */
+    .action-trigger[data-action="feed"]     { left: 4%;   top: 12px; }
+    .action-trigger[data-action="play"]     { left: 31%;  top: 56px; }
+    .action-trigger[data-action="medicate"] { right: 31%; top: 56px; }
+    .action-trigger[data-action="revive"]   { right: 2%;  top: 12px; }
+
+    .action-trigger:hover:not(:disabled) {
+      color: #fff;
+      text-shadow: 0 0 18px rgba(232, 201, 146, 0.55);
+      transform: translateY(-3px);
+    }
+    .action-trigger:active:not(:disabled) {
+      transform: translateY(0px) scale(0.96);
+    }
+    .action-trigger:disabled {
+      opacity: 0.25;
+      cursor: not-allowed;
+    }
+
+    /* Tiny concentric ripple glyph beside each action */
+    .ripple-glyph {
+      width: 16px;
+      height: 16px;
+      opacity: 0.45;
+      transition: opacity 0.3s, transform 0.45s;
+    }
+    .action-trigger:hover:not(:disabled) .ripple-glyph {
+      opacity: 0.95;
+      transform: scale(1.28);
+    }
+    .action-trigger:hover:not(:disabled) .ripple-glyph circle {
+      stroke: var(--gold);
+    }
+
+    /* Bottom-right subtle star settings button */
+    .settings-star {
+      pointer-events: auto;
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 8px;
+      opacity: 0.42;
+      transition: opacity 0.3s, transform 0.5s;
+      margin-bottom: 18px;
+    }
+    .settings-star:hover {
+      opacity: 0.95;
+      transform: rotate(45deg);
+    }
+
+    .footer-credit {
+      position: fixed;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 9px;
+      letter-spacing: 0.2em;
+      color: rgba(240, 236, 228, 0.28);
+      white-space: nowrap;
       pointer-events: none;
       z-index: 10;
     }
 
-    .screen.light::before {
-      background: repeating-linear-gradient(
-        0deg,
-        transparent,
-        transparent 2px,
-        rgba(0,0,0,0.05) 2px,
-        rgba(0,0,0,0.05) 4px
-      );
-    }
-
-    /* Pet Display */
-    .pet-display {
-      text-align: center;
-      margin-bottom: 20px;
-      min-height: 80px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-    }
-
-    .pet-emoji {
-      font-size: clamp(48px, 15vw, 80px);
-      line-height: 1;
-      filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
-      transition: transform 0.3s ease;
-    }
-
-    .pet-emoji:hover { transform: scale(1.1) rotate(-3deg); }
-
-    .pet-ascii {
-      font-family: var(--font-mono);
-      font-size: clamp(1.5rem, 4vw, 2.5rem);
-      color: var(--text-dim);
-      line-height: 1;
-    }
-
-    .pet-name {
-      font-size: clamp(1rem, 3vw, 1.5rem);
-      font-weight: 600;
-      letter-spacing: 0.05em;
-    }
-
-    .pet-stage {
-      font-size: 0.75rem;
-      color: var(--text-dim);
-      text-transform: uppercase;
-      letter-spacing: 0.1em;
-    }
-
-    /* Status Banner */
-    .status-banner {
-      background: var(--bar-bg);
-      border: 2px solid var(--border);
-      border-radius: 6px;
-      padding: 12px 16px;
-      margin-bottom: 16px;
-      font-size: 0.85rem;
-      text-align: center;
-      min-height: 48px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: all 0.3s ease;
-    }
-
-    .status-banner.warning {
-      border-color: var(--accent);
-      background: rgba(233, 69, 96, 0.1);
-    }
-
-    .status-banner.dead {
-      border-color: #000;
-      background: #000;
-      color: var(--accent);
-    }
-
-    /* Stats Grid */
-    .stats-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 12px;
-      margin-bottom: 16px;
-    }
-
-    .stat {
-      background: var(--panel);
-      border: 2px solid var(--border);
-      border-radius: 6px;
-      padding: 12px 8px;
-      text-align: center;
-    }
-
-    .stat-label {
-      font-size: 0.65rem;
-      text-transform: uppercase;
-      letter-spacing: 0.1em;
-      color: var(--text-dim);
-      margin-bottom: 6px;
-    }
-
-    .stat-bar-container {
-      height: 10px;
-      background: var(--bar-bg);
-      border-radius: 5px;
-      overflow: hidden;
-      margin-bottom: 6px;
-    }
-
-    .stat-bar {
-      height: 100%;
-      border-radius: 5px;
-      transition: width 0.5s ease, background 0.3s ease;
-    }
-
-    .stat-bar.hunger { background: var(--bar-fill); }
-    .stat-bar.happiness { background: var(--bar-fill-happy); }
-    .stat-bar.health { background: var(--bar-fill-health); }
-
-    .stat-value {
-      font-size: 1.1rem;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .stat.critical .stat-value { color: var(--accent); }
-    .stat.critical .stat-bar { background: var(--accent) !important; }
-
-    /* Action Buttons */
-    .actions {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 12px;
-      margin-bottom: 16px;
-    }
-
-    .btn {
-      background: var(--btn);
-      border: 2px solid var(--border);
-      color: var(--text);
-      font-family: inherit;
-      font-size: 0.85rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      padding: 14px 8px;
-      border-radius: 6px;
-      cursor: pointer;
-      transition: all 0.15s ease;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-    }
-
-    .btn:hover:not(:disabled) {
-      background: var(--btn-hover);
-      border-color: var(--accent);
-      transform: translateY(-1px);
-    }
-
-    .btn:active:not(:disabled) {
-      background: var(--btn-active);
-      border-color: var(--btn-active);
-      transform: translateY(0);
-    }
-
-    .btn:disabled {
-      opacity: 0.4;
-      cursor: not-allowed;
-    }
-
-    .btn:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
-
-    .btn-icon { font-size: 1.25rem; line-height: 1; }
-    .btn-text { font-size: 0.7rem; }
-
-    .btn.primary { border-color: var(--accent); }
-    .btn.primary:hover:not(:disabled) { background: var(--accent); }
-    .btn.danger { border-color: var(--accent); color: var(--accent); }
-    .btn.danger:hover:not(:disabled) { background: var(--accent); color: var(--panel); }
-
-    /* Achievements */
-    .achievements {
-      background: var(--panel);
-      border: 2px solid var(--border);
-      border-radius: 8px;
-      padding: 16px;
-      margin-bottom: 16px;
-    }
-
-    .section-title {
-      font-size: 0.7rem;
-      text-transform: uppercase;
-      letter-spacing: 0.1em;
-      color: var(--text-dim);
-      margin-bottom: 12px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .section-title::before {
-      content: '';
-      width: 20px;
-      height: 2px;
-      background: var(--accent);
-    }
-
-    .achievement-grid {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-
-    .achievement {
-      width: 48px;
-      height: 48px;
-      border: 2px solid var(--border);
-      border-radius: 8px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 2px;
-      padding: 4px;
-      transition: all 0.3s ease;
-      cursor: help;
-    }
-
-    .achievement.unlocked {
-      border-color: var(--accent);
-      background: rgba(233, 69, 96, 0.1);
-    }
-
-    .achievement.locked {
-      opacity: 0.3;
-      filter: grayscale(1);
-    }
-
-    .achievement-icon { font-size: 1.5rem; line-height: 1; }
-    .achievement-name { font-size: 0.5rem; text-align: center; line-height: 1.1; }
-
-    /* Event Log */
-    .events {
-      background: var(--panel);
-      border: 2px solid var(--border);
-      border-radius: 8px;
-      padding: 16px;
-      margin-bottom: 16px;
-      max-height: 200px;
-      overflow-y: auto;
-    }
-
-    .event-list { display: flex; flex-direction: column; gap: 6px; }
-
-    .event {
-      font-size: 0.75rem;
-      padding: 6px 10px;
-      background: var(--bar-bg);
-      border-radius: 4px;
-      border-left: 3px solid var(--accent);
-      animation: slideIn 0.3s ease;
-    }
-
-    @keyframes slideIn {
-      from { opacity: 0; transform: translateX(-10px); }
-      to { opacity: 1; transform: translateX(0); }
-    }
-
-    .event-time {
-      color: var(--text-dim);
-      font-size: 0.65rem;
-      margin-right: 8px;
-    }
-
-    /* Settings Panel */
-    .settings {
-      background: var(--panel);
-      border: 2px solid var(--border);
-      border-radius: 8px;
-      padding: 16px;
-    }
-
-    .setting-group {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .setting-label {
-      font-size: 0.7rem;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--text-dim);
-    }
-
-    .setting-input {
-      display: flex;
-      gap: 8px;
-    }
-
-    .setting-input input {
-      flex: 1;
-      background: var(--bar-bg);
-      border: 2px solid var(--border);
-      color: var(--text);
-      font-family: inherit;
-      font-size: 0.8rem;
-      padding: 10px 12px;
-      border-radius: 6px;
-    }
-
-    .setting-input input:focus {
-      outline: none;
-      border-color: var(--accent);
-    }
-
-    .setting-input button {
-      background: var(--accent);
-      border: none;
-      color: var(--panel);
-      font-family: inherit;
-      font-size: 0.75rem;
-      font-weight: 600;
-      padding: 10px 16px;
-      border-radius: 6px;
-      cursor: pointer;
-      transition: opacity 0.15s;
-    }
-
-    .setting-input button:hover { opacity: 0.9; }
-
-    .api-status {
-      font-size: 0.7rem;
-      color: var(--text-dim);
-      margin-top: 8px;
-    }
-
-    .api-status.connected { color: var(--bar-fill-happy); }
-    .api-status.error { color: var(--accent); }
-
-    /* Footer */
-    footer {
-      text-align: center;
-      padding: 20px 0;
-      color: var(--text-dim);
-      font-size: 0.7rem;
-    }
-
-    footer a { color: var(--accent); text-decoration: none; }
-    footer a:hover { text-decoration: underline; }
-
-    /* Toast */
-    .toast {
+    /* Minimal Matte Slide-Out Drawer (Log / Badges / Settings) */
+    .drawer {
       position: fixed;
-      bottom: 20px;
-      left: 50%;
-      transform: translateX(-50%) translateY(100px);
-      background: var(--panel);
-      border: 2px solid var(--accent);
-      color: var(--accent);
-      padding: 12px 24px;
-      border-radius: 6px;
-      font-size: 0.8rem;
-      font-weight: 600;
-      z-index: 100;
-      opacity: 0;
-      transition: all 0.3s ease;
+      top: 0; right: 0;
+      width: min(360px, 90vw);
+      height: 100vh;
+      background: rgba(8, 9, 12, 0.86);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-left: 1px solid rgba(240, 236, 228, 0.08);
+      z-index: 30;
+      padding: 28px 26px;
+      transform: translateX(100%);
+      transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      pointer-events: auto;
+    }
+    .drawer.open { transform: translateX(0); }
+
+    .drawer-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 14px;
+      border-bottom: 1px solid rgba(240, 236, 228, 0.08);
+      font-size: 11px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+    .drawer-close {
+      background: none; border: none;
+      color: var(--ink-dim);
+      font: inherit;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .drawer-close:hover { color: #fff; }
+
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      font-size: 11px;
+      line-height: 1.7;
+      color: var(--ink-dim);
     }
 
-    .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
-
-    /* Responsive */
-    @media (max-width: 400px) {
-      .stats-grid { gap: 8px; }
-      .stat { padding: 10px 6px; }
-      .actions { grid-template-columns: 1fr; }
-      .achievement { width: 44px; height: 44px; }
+    .log-row {
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(240, 236, 228, 0.05);
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
     }
+    .log-row .msg { color: var(--ink); }
+    .log-row .time { color: var(--ink-dim); font-size: 10px; white-space: nowrap; }
+
+    .badge-item {
+      padding: 12px 0;
+      border-bottom: 1px solid rgba(240, 236, 228, 0.06);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .badge-item.unlocked { color: var(--ink); }
+    .badge-item.unlocked .badge-dot {
+      background: var(--gold);
+      box-shadow: 0 0 8px var(--gold);
+    }
+    .badge-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: rgba(240, 236, 228, 0.16);
+    }
+
+    .field-label {
+      display: block;
+      font-size: 10px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+      color: var(--ink-dim);
+    }
+    .field-input {
+      width: 100%;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(240, 236, 228, 0.15);
+      color: var(--ink);
+      font: inherit;
+      font-size: 11px;
+      padding: 10px 12px;
+      outline: none;
+      margin-bottom: 12px;
+    }
+    .field-input:focus { border-color: var(--gold); }
+    .field-save {
+      background: none;
+      border: 1px solid rgba(232, 201, 146, 0.5);
+      color: var(--gold);
+      font: inherit;
+      font-size: 10px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      padding: 9px 18px;
+      cursor: pointer;
+    }
+    .field-save:hover { background: rgba(232, 201, 146, 0.1); }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <h1>Tamagotchi</h1>
-      <p class="subtitle">Serverless Virtual Pet</p>
-    </header>
+  <canvas id="scene"></canvas>
 
-    <div class="screen" id="screen">
-      <div class="pet-display">
-        <div class="pet-emoji" id="petEmoji">🥚</div>
-        <div class="pet-ascii" id="petAscii">( o )</div>
-        <div class="pet-name" id="petName">Tamagotchi</div>
-        <div class="pet-stage" id="petStage">EGG</div>
+  <div class="hud">
+    <div class="hud-top">
+      <div>
+        <div class="brand-title" id="brandStage">MOCHI // TEEN</div>
+        <div class="brand-sub" id="brandMeta">ver 1.0.4</div>
       </div>
 
-      <div class="status-banner" id="statusBanner">
-        Welcome! Your pet is hatching... 🐣
-      </div>
-
-      <div class="stats-grid">
-        <div class="stat" id="statHunger">
-          <div class="stat-label">Hunger</div>
-          <div class="stat-bar-container"><div class="stat-bar hunger" id="barHunger" style="width: 100%"></div></div>
-          <div class="stat-value" id="valHunger">100</div>
-        </div>
-        <div class="stat" id="statHappiness">
-          <div class="stat-label">Happiness</div>
-          <div class="stat-bar-container"><div class="stat-bar happiness" id="barHappiness" style="width: 100%"></div></div>
-          <div class="stat-value" id="valHappiness">100</div>
-        </div>
-        <div class="stat" id="statHealth">
-          <div class="stat-label">Health</div>
-          <div class="stat-bar-container"><div class="stat-bar health" id="barHealth" style="width: 100%"></div></div>
-          <div class="stat-value" id="valHealth">100</div>
-        </div>
-      </div>
-
-      <div class="actions">
-        <button class="btn primary" id="btnFeed" disabled>
-          <span class="btn-icon">🍽️</span>
-          <span class="btn-text">FEED</span>
-        </button>
-        <button class="btn" id="btnPlay" disabled>
-          <span class="btn-icon">🎮</span>
-          <span class="btn-text">PLAY</span>
-        </button>
-        <button class="btn" id="btnMedicate" disabled>
-          <span class="btn-icon">💊</span>
-          <span class="btn-text">MEDICATE</span>
-        </button>
-        <button class="btn danger" id="btnRevive" disabled>
-          <span class="btn-icon">🔥</span>
-          <span class="btn-text">REVIVE</span>
-        </button>
-      </div>
-
-      <div class="achievements">
-        <div class="section-title">Achievements</div>
-        <div class="achievement-grid" id="achievementGrid"></div>
-      </div>
-
-      <div class="events">
-        <div class="section-title">Event Log</div>
-        <div class="event-list" id="eventList"></div>
-      </div>
-
-      <div class="settings">
-        <div class="section-title">Settings</div>
-        <div class="setting-group">
-          <label class="setting-label">API Gateway URL</label>
-          <div class="setting-input">
-            <input type="url" id="apiUrlInput" placeholder="https://xxxx.execute-api.region.amazonaws.com" aria-label="API Gateway URL">
-            <button id="btnSaveApi">Save</button>
-          </div>
-          <div class="api-status" id="apiStatus">Enter your API URL to connect</div>
-        </div>
-      </div>
+      <nav class="nav-top">
+        <span class="status-pill">
+          <span class="status-dot" id="statusDot"></span>
+          <span id="statusLabel">ONLINE</span>
+        </span>
+        <button class="nav-btn" data-drawer="log">LOG</button>
+        <button class="nav-btn" data-drawer="badges">BADGES</button>
+      </nav>
     </div>
 
-    <footer>
-      Built with AWS SAM, Python 3.12 & Vanilla JS — Stays in Free Tier
-    </footer>
+    <div class="toast" id="toast"></div>
+
+    <div class="hud-bottom">
+      <!-- Astrolabe Orbital Stat Dial -->
+      <svg class="astrolabe" viewBox="0 0 225 148" aria-label="Pet Stats">
+        <!-- Base tracks -->
+        <circle cx="66" cy="74" r="56" fill="none" stroke="rgba(232,201,146,0.14)" stroke-width="1"/>
+        <circle cx="66" cy="74" r="43" fill="none" stroke="rgba(232,201,146,0.14)" stroke-width="1"/>
+        <circle cx="66" cy="74" r="30" fill="none" stroke="rgba(232,201,146,0.14)" stroke-width="1"/>
+
+        <!-- Live stat arcs -->
+        <circle id="arcHng" class="arc" cx="66" cy="74" r="56" fill="none" stroke="rgba(232,201,146,0.78)" stroke-width="1.2"
+          stroke-dasharray="351.86" stroke-dashoffset="38.7" transform="rotate(-90 66 74)"/>
+        <circle id="arcHpy" class="arc" cx="66" cy="74" r="43" fill="none" stroke="rgba(232,201,146,0.72)" stroke-width="1.2"
+          stroke-dasharray="270.18" stroke-dashoffset="0" transform="rotate(-35 66 74)"/>
+        <circle id="arcHlt" class="arc" cx="66" cy="74" r="30" fill="none" stroke="rgba(232,201,146,0.9)" stroke-width="1.2"
+          stroke-dasharray="188.50" stroke-dashoffset="0" transform="rotate(20 66 74)"/>
+
+        <!-- Orbiting satellite dots -->
+        <circle id="dotHng" cx="112" cy="42" r="2.2" fill="#f6e3be"/>
+        <circle id="dotHpy" cx="104" cy="96" r="2.1" fill="#f6e3be"/>
+        <circle id="dotHlt" cx="84"  cy="98" r="2.0" fill="#f6e3be"/>
+
+        <!-- Callout leader lines -->
+        <line x1="115" y1="45" x2="148" y2="45" stroke="rgba(232,201,146,0.32)" stroke-width="0.8"/>
+        <line x1="109" y1="74" x2="148" y2="74" stroke="rgba(232,201,146,0.32)" stroke-width="0.8"/>
+        <line x1="96"  y1="103" x2="148" y2="103" stroke="rgba(232,201,146,0.32)" stroke-width="0.8"/>
+
+        <!-- Labels & Numbers -->
+        <text x="154" y="48">HNG <tspan class="val" id="valHng">89</tspan></text>
+        <text x="154" y="77">HPY <tspan class="val" id="valHpy">100</tspan></text>
+        <text x="154" y="106">HLT <tspan class="val" id="valHlt">100</tspan></text>
+      </svg>
+
+      <!-- Borderless Floating Water-Edge Controls -->
+      <div class="actions-arc">
+        <button class="action-trigger" data-action="feed">
+          <span>feed</span>
+          <svg class="ripple-glyph" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="2" fill="rgba(240,236,228,0.8)"/>
+            <circle cx="12" cy="12" r="6" stroke="rgba(240,236,228,0.45)" stroke-width="0.9"/>
+            <circle cx="12" cy="12" r="10.5" stroke="rgba(240,236,228,0.22)" stroke-width="0.7"/>
+          </svg>
+        </button>
+
+        <button class="action-trigger" data-action="play">
+          <span>play</span>
+          <svg class="ripple-glyph" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="2" fill="rgba(240,236,228,0.8)"/>
+            <circle cx="12" cy="12" r="6" stroke="rgba(240,236,228,0.45)" stroke-width="0.9"/>
+            <circle cx="12" cy="12" r="10.5" stroke="rgba(240,236,228,0.22)" stroke-width="0.7"/>
+          </svg>
+        </button>
+
+        <button class="action-trigger" data-action="medicate">
+          <span>med</span>
+          <svg class="ripple-glyph" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="2" fill="rgba(240,236,228,0.8)"/>
+            <circle cx="12" cy="12" r="6" stroke="rgba(240,236,228,0.45)" stroke-width="0.9"/>
+            <circle cx="12" cy="12" r="10.5" stroke="rgba(240,236,228,0.22)" stroke-width="0.7"/>
+          </svg>
+        </button>
+
+        <button class="action-trigger" data-action="revive">
+          <span>revive</span>
+          <svg class="ripple-glyph" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="2" fill="rgba(240,236,228,0.8)"/>
+            <circle cx="12" cy="12" r="6" stroke="rgba(240,236,228,0.45)" stroke-width="0.9"/>
+            <circle cx="12" cy="12" r="10.5" stroke="rgba(240,236,228,0.22)" stroke-width="0.7"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Subtle Star Icon -> Opens API Settings Drawer -->
+      <button class="settings-star" data-drawer="settings" title="API Settings" aria-label="Settings">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+          <path d="M12 2L13.8 10.2L22 12L13.8 13.8L12 22L10.2 13.8L2 12L10.2 10.2L12 2Z" stroke="rgba(240,236,228,0.75)" stroke-width="0.9"/>
+        </svg>
+      </button>
+    </div>
   </div>
 
-  <div class="toast" id="toast"></div>
+  <div class="footer-credit">BUILT WITH AWS SAM, PYTHON 3.12 & THREE.JS // ap-south-1 // STAYS IN FREE TIER</div>
+
+  <!-- Slide-out Drawer -->
+  <aside class="drawer" id="drawer">
+    <div class="drawer-head">
+      <span id="drawerTitle">LOG</span>
+      <button class="drawer-close" id="drawerClose">&times;</button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"
+      }
+    }
+  </script>
 
   <script type="module">
-    // ============================================================
-    // State & Config
-    // ============================================================
-    const STATE = {
-      apiBase: '',
-      pet: null,
-      pollInterval: null,
-      isPolling: false,
-    };
+    import * as THREE from 'three';
 
-    const ACHIEVEMENT_DEFS = [
-      { id: 'first_meal', name: 'First Meal', icon: '🍽️', desc: 'Feed your pet for the first time' },
-      { id: 'century_feeder', name: 'Century Feeder', icon: '🍖', desc: 'Feed your pet 100 times' },
-      { id: 'best_friend', name: 'Best Friend', icon: '🎮', desc: 'Play with your pet 50 times' },
-      { id: 'cloud_medic', name: 'Cloud Medic', icon: '💊', desc: 'Cure your pet 10 times' },
-      { id: 'phoenix', name: 'Phoenix', icon: '🔥', desc: 'Revive your pet from death' },
-      { id: 'immortal', name: 'Immortal', icon: '♾️', desc: 'Revive your pet 5 times' },
-      { id: 'survivor', name: 'Survivor', icon: '🏆', desc: 'Reach Elder stage' },
-      { id: 'perfect_care', name: 'Perfect Care', icon: '✨', desc: 'Keep all stats above 80 for 10 ticks' },
-      { id: 'hatched', name: 'New Life', icon: '🐣', desc: 'Watch your pet hatch from an egg' },
-    ];
+    /* ============================================================
+       1. LIGHTWEIGHT THREE.JS SCENE SETUP
+       ============================================================ */
+    const canvas = document.getElementById('scene');
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: 'high-performance'
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-    // ============================================================
-    // DOM Elements
-    // ============================================================
-    const els = {
-      screen: document.getElementById('screen'),
-      petEmoji: document.getElementById('petEmoji'),
-      petAscii: document.getElementById('petAscii'),
-      petName: document.getElementById('petName'),
-      petStage: document.getElementById('petStage'),
-      statusBanner: document.getElementById('statusBanner'),
-      barHunger: document.getElementById('barHunger'),
-      barHappiness: document.getElementById('barHappiness'),
-      barHealth: document.getElementById('barHealth'),
-      valHunger: document.getElementById('valHunger'),
-      valHappiness: document.getElementById('valHappiness'),
-      valHealth: document.getElementById('valHealth'),
-      statHunger: document.getElementById('statHunger'),
-      statHappiness: document.getElementById('statHappiness'),
-      statHealth: document.getElementById('statHealth'),
-      btnFeed: document.getElementById('btnFeed'),
-      btnPlay: document.getElementById('btnPlay'),
-      btnMedicate: document.getElementById('btnMedicate'),
-      btnRevive: document.getElementById('btnRevive'),
-      achievementGrid: document.getElementById('achievementGrid'),
-      eventList: document.getElementById('eventList'),
-      apiUrlInput: document.getElementById('apiUrlInput'),
-      btnSaveApi: document.getElementById('btnSaveApi'),
-      apiStatus: document.getElementById('apiStatus'),
-      toast: document.getElementById('toast'),
-    };
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x05070b);
+    scene.fog = new THREE.FogExp2(0x070a10, 0.036);
 
-    // ============================================================
-    // API Helpers
-    // ============================================================
-    async function apiRequest(path, options = {}) {
-      if (!STATE.apiBase) throw new Error('API URL not configured');
-      const url = `${STATE.apiBase.replace(/\/$/, '')}${path}`;
-      const res = await fetch(url, {
-        headers: { 'Content-Type': 'application/json' },
-        ...options,
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ message: 'Request failed' }));
-        throw new Error(err.message || `HTTP ${res.status}`);
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 80);
+    camera.position.set(0, 2.2, 7.8);
+    camera.lookAt(0, 1.45, 0);
+
+    /* Lighting — eclipse top rim + subtle cool moon ambient */
+    scene.add(new THREE.HemisphereLight(0x50607a, 0x06080c, 0.65));
+    const eclipseLight = new THREE.PointLight(0xffe7bd, 18, 22, 1.6);
+    eclipseLight.position.set(0, 4.4, -0.5);
+    scene.add(eclipseLight);
+
+    const rimLight = new THREE.DirectionalLight(0xfff0d4, 1.8);
+    rimLight.position.set(0, 6, -4);
+    scene.add(rimLight);
+
+    /* ============================================================
+       2. STARRY SKY, MILKY WAY & DISTANT BASALT HORIZON
+       ============================================================ */
+    const skyMat = new THREE.ShaderMaterial({
+      depthWrite: false,
+      side: THREE.BackSide,
+      uniforms: { uTime: { value: 0 } },
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vDir;
+        uniform float uTime;
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise(vec2 p){
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash(i), hash(i+vec2(1,0)), f.x),
+                     mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
+        }
+        float fbm(vec2 p){
+          float v = 0.0, a = 0.5;
+          for(int i=0;i<4;i++){ v += a * noise(p); p *= 2.04; a *= 0.5; }
+          return v;
+        }
+        void main() {
+          vec3 d = normalize(vDir);
+          float h = clamp(d.y * 1.4 + 0.15, 0.0, 1.0);
+          vec3 sky = mix(vec3(0.09, 0.11, 0.14), vec3(0.015, 0.02, 0.03), pow(h, 0.7));
+
+          // Subtle diagonal Milky Way band on right side
+          vec2 uv = vec2(atan(d.x, -d.z), d.y);
+          float band = exp(-pow((uv.x - 0.58 + uv.y * 0.65) * 3.2, 2.0)) * smoothstep(0.0, 0.4, d.y);
+          float dust = fbm(uv * 6.5 + vec2(0.0, uTime * 0.004));
+          sky += vec3(0.24, 0.21, 0.19) * band * dust * 0.7;
+
+          // Warm horizon atmospheric glow
+          sky += vec3(0.10, 0.11, 0.13) * exp(-abs(d.y) * 9.0);
+          gl_FragColor = vec4(sky, 1.0);
+        }
+      `
+    });
+    scene.add(new THREE.Mesh(new THREE.SphereGeometry(48, 24, 16), skyMat));
+
+    /* Crisp twinkling starfield */
+    const starCount = 320;
+    const starPos = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      const theta = (Math.random() - 0.5) * Math.PI * 1.1;
+      const phi = 0.08 + Math.random() * 0.85;
+      const r = 34 + Math.random() * 6;
+      starPos[i * 3]     = Math.sin(theta) * Math.cos(phi) * r;
+      starPos[i * 3 + 1] = Math.sin(phi) * r;
+      starPos[i * 3 + 2] = -Math.cos(theta) * Math.cos(phi) * r;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({
+      color: 0xdce4f2, size: 0.11, transparent: true, opacity: 0.72, depthWrite: false
+    })));
+
+    /* Distant jagged obsidian mountain silhouettes */
+    function buildRidge(side) {
+      const shape = new THREE.Shape();
+      const dir = side;
+      shape.moveTo(dir * 3.5, 0);
+      shape.lineTo(dir * 5.2, 0.35);
+      shape.lineTo(dir * 7.8, 0.65);
+      shape.lineTo(dir * 10.6, 1.45);
+      shape.lineTo(dir * 11.9, 1.15);
+      shape.lineTo(dir * 13.8, 2.35);
+      shape.lineTo(dir * 15.2, 1.75);
+      shape.lineTo(dir * 18.0, 2.6);
+      shape.lineTo(dir * 24.0, 0);
+      shape.closePath();
+      const mesh = new THREE.Mesh(
+        new THREE.ShapeGeometry(shape),
+        new THREE.MeshBasicMaterial({ color: 0x090b0f })
+      );
+      mesh.position.set(0, -0.05, -18.5);
+      return mesh;
+    }
+    scene.add(buildRidge(-1), buildRidge(1));
+
+    /* ============================================================
+       3. OVERHEAD TOTAL SOLAR ECLIPSE & VOLUMETRIC MIST SHAFT
+       ============================================================ */
+    const eclipseGroup = new THREE.Group();
+    eclipseGroup.position.set(0, 4.95, -5.2);
+    scene.add(eclipseGroup);
+
+    const coronaMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uPower: { value: 1.0 }
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+      `,
+      fragmentShader: `
+        varying vec2 vUv;
+        uniform float uTime;
+        uniform float uPower;
+        void main() {
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r = length(p);
+          float angle = atan(p.y, p.x);
+          float shimmer = 0.96 + 0.04 * sin(angle * 7.0 + uTime * 1.2) * cos(angle * 3.0 - uTime * 0.7);
+          float ring = exp(-pow((r - 0.42) * 26.0, 2.0)) * 1.45;
+          float halo = exp(-max(r - 0.41, 0.0) * 6.5) * 0.55 * smoothstep(0.37, 0.43, r);
+          float coreMask = smoothstep(0.395, 0.418, r);
+          vec3 col = mix(vec3(0.92, 0.72, 0.42), vec3(1.0, 0.96, 0.88), clamp(ring, 0.0, 1.0));
+          float alpha = (ring + halo) * coreMask * shimmer * uPower;
+          gl_FragColor = vec4(col * alpha, alpha);
+        }
+      `
+    });
+    eclipseGroup.add(new THREE.Mesh(new THREE.PlaneGeometry(6.8, 6.8), coronaMat));
+
+    // Pitch-black eclipsing moon disc
+    const moonDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(1.40, 48),
+      new THREE.MeshBasicMaterial({ color: 0x050608 })
+    );
+    moonDisc.position.z = 0.02;
+    eclipseGroup.add(moonDisc);
+
+    // Volumetric mist shaft descending from eclipse toward Mochi
+    const mistMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uPower: { value: 1.0 }
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+      `,
+      fragmentShader: `
+        varying vec2 vUv;
+        uniform float uTime;
+        uniform float uPower;
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise(vec2 p){
+          vec2 i = floor(p), f = fract(p);
+          f = f*f*(3.0-2.0*f);
+          return mix(mix(hash(i), hash(i+vec2(1,0)), f.x),
+                     mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
+        }
+        float fbm(vec2 p){
+          float v=0.0, a=0.5;
+          for(int i=0;i<4;i++){ v += a*noise(p); p *= 2.1; a *= 0.5; }
+          return v;
+        }
+        void main() {
+          float x = abs(vUv.x - 0.5) * 2.0;
+          float cone = smoothstep(0.95, 0.0, x / (0.55 + (1.0 - vUv.y) * 0.45));
+          float vert = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
+          float n = fbm(vec2(vUv.x * 4.5, vUv.y * 3.5 - uTime * 0.14));
+          float m = cone * vert * (0.35 + 0.65 * n) * 0.34 * uPower;
+          vec3 col = mix(vec3(0.65, 0.68, 0.74), vec3(0.95, 0.85, 0.68), vUv.y);
+          gl_FragColor = vec4(col * m, m);
+        }
+      `
+    });
+    const mistPlane = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 6.2), mistMat);
+    mistPlane.position.set(0, 2.55, -2.8);
+    scene.add(mistPlane);
+
+    /* ============================================================
+       4. MATTE-OBSIDIAN MOCHI + CURSOR-TRACKING EYES (+ REFLECTION)
+       ============================================================ */
+    function buildMochiRig(isReflection = false) {
+      const root = new THREE.Group();
+
+      // Soft flat-bottomed mochi dome geometry
+      const geo = new THREE.SphereGeometry(0.88, 42, 32);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        // Slightly wider base & gentle flattened bottom
+        if (y < 0) {
+          y *= 0.80;
+          x *= 1.05;
+          z *= 1.02;
+        } else {
+          x *= 1.02;
+        }
+        pos.setXYZ(i, x, y, z);
       }
-      return res.json();
+      geo.computeVertexNormals();
+
+      const bodyMat = isReflection
+        ? new THREE.MeshBasicMaterial({ color: 0x050608 })
+        : new THREE.MeshStandardMaterial({
+            color: 0x08090c,
+            roughness: 0.34,
+            metalness: 0.16
+          });
+
+      const body = new THREE.Mesh(geo, bodyMat);
+      root.add(body);
+
+      // Eye pivot sits at Mochi center so rotating it glides eyes along the curved face!
+      const eyeRig = new THREE.Group();
+      const eyeGeo = new THREE.SphereGeometry(0.088, 16, 16);
+      eyeGeo.scale(0.82, 1.15, 0.45);
+      const eyeMat = new THREE.MeshBasicMaterial({
+        color: isReflection ? 0xd8dce6 : 0xffffff
+      });
+
+      const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+      leftEye.position.set(-0.21, 0.08, 0.86);
+      const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+      rightEye.position.set(0.21, 0.08, 0.86);
+      eyeRig.add(leftEye, rightEye);
+      root.add(eyeRig);
+
+      return { root, body, eyeRig, leftEye, rightEye, eyeMat };
+    }
+
+    const mochi = buildMochiRig(false);
+    mochi.root.position.set(0, 1.52, 0);
+    scene.add(mochi.root);
+
+    // Lightweight mirrored Mochi underneath the water plane
+    const mochiRef = buildMochiRig(true);
+    mochiRef.root.scale.set(1, -1, 1);
+    mochiRef.root.position.set(0, -1.52, 0);
+    scene.add(mochiRef.root);
+
+    /* ============================================================
+       5. MOVING OBSIDIAN ASH & ECLIPSE DUST PARTICLES AROUND MOCHI
+       ============================================================ */
+    function createDriftingParticles(count, colorHex, size, opacity, spreadXZ, minY, maxY) {
+      const geo = new THREE.BufferGeometry();
+      const positions = new Float32Array(count * 3);
+      const seeds = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const radius = 0.55 + Math.random() * spreadXZ;
+        positions[i * 3]     = Math.cos(angle) * radius;
+        positions[i * 3 + 1] = minY + Math.random() * (maxY - minY);
+        positions[i * 3 + 2] = Math.sin(angle) * radius * 0.7 - 0.5;
+        seeds[i * 3]     = 0.15 + Math.random() * 0.35; // rise speed
+        seeds[i * 3 + 1] = Math.random() * Math.PI * 2; // swirl phase
+        seeds[i * 3 + 2] = radius;
+      }
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const mat = new THREE.PointsMaterial({
+        color: colorHex,
+        size,
+        transparent: true,
+        opacity,
+        depthWrite: false
+      });
+      const points = new THREE.Points(geo, mat);
+      points.userData = { seeds, minY, maxY };
+      scene.add(points);
+      return points;
+    }
+
+    // Dark floating obsidian flecks (exact look from the screenshot)
+    const ashParticles = createDriftingParticles(110, 0x0b0c10, 0.085, 0.85, 2.2, 0.4, 4.4);
+    // Faint warm golden dust motes in the eclipse shaft
+    const goldParticles = createDriftingParticles(55, 0xe8c992, 0.045, 0.55, 2.8, 0.3, 4.6);
+
+    /* ============================================================
+       5. CENTRAL STONE PLINTH, INFINITY BASIN & RIPPLING WATER
+       ============================================================ */
+    const plinth = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.42, 1.48, 0.24, 48),
+      new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.92, metalness: 0.05 })
+    );
+    plinth.position.set(0, 0.06, 0);
+    scene.add(plinth);
+
+    // Subtle dark architectural infinity-pool basin rim in background
+    const rimMat = new THREE.MeshBasicMaterial({ color: 0x0c0e13 });
+    const backRim = new THREE.Mesh(new THREE.BoxGeometry(24, 0.14, 0.26), rimMat);
+    backRim.position.set(0, 0.02, -6.4);
+    const leftRim = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 16), rimMat);
+    leftRim.position.set(-11.8, 0.02, 1.5);
+    const rightRim = leftRim.clone();
+    rightRim.position.x = 11.8;
+    scene.add(backRim, leftRim, rightRim);
+
+    // Custom GLSL Rippling Water Plane (analytic concentric rings + eclipse reflection)
+    const waterMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uTime: { value: 0 },
+        uEclipsePower: { value: 1.0 },
+        uPulseAge: { value: 10.0 },
+        uPulseAmp: { value: 0.0 }
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vWorldPos;
+        uniform float uTime;
+        uniform float uEclipsePower;
+        uniform float uPulseAge;
+        uniform float uPulseAmp;
+
+        void main() {
+          vec2 p = vWorldPos.xz;
+          float r = length(p);
+
+          // Continuous concentric ripples emanating from circular stone plinth
+          float ringMask = smoothstep(1.30, 1.60, r);
+          float w1 = sin(r * 11.5 - uTime * 2.15) * exp(-max(r - 1.4, 0.0) * 0.34);
+          float w2 = sin(r * 19.0 - uTime * 3.10 + 1.4) * 0.35 * exp(-max(r - 1.4, 0.0) * 0.46);
+
+          // Action-triggered shockwave ripple
+          float pr = 1.4 + uPulseAge * 3.8;
+          float pw = sin((r - pr) * 14.0) * exp(-abs(r - pr) * 1.7) * exp(-uPulseAge * 0.85) * uPulseAmp;
+
+          float wave = (w1 + w2 + pw) * ringMask;
+
+          // Broken golden eclipse ring reflection aligned around Mochi's water reflection
+          vec2 refCoord = vec2(p.x + wave * 0.36, (p.z - 3.65) * 0.72 + wave * 0.18);
+          float ringDist = abs(length(refCoord) - 1.42);
+          float coronaRef = (exp(-ringDist * 8.0) * 1.05 + exp(-ringDist * 2.4) * 0.28)
+                            * smoothstep(1.35, 2.25, p.z) * smoothstep(8.2, 4.6, p.z);
+
+          // Subtle silver-gold highlights along concentric ripple crests
+          float crest = smoothstep(0.25, 0.95, w1 + pw) * ringMask * exp(-r * 0.24);
+
+          vec3 waterCol = vec3(0.03, 0.04, 0.055);
+          // Subtle horizon sky sheen in the back water
+          waterCol += vec3(0.08, 0.10, 0.13) * smoothstep(2.0, -7.0, p.z) * 0.7;
+
+          vec3 gold = vec3(0.97, 0.85, 0.62);
+          vec3 col = waterCol
+                   + gold * (coronaRef * uEclipsePower + crest * 0.34 * uEclipsePower)
+                   + vec3(0.28, 0.33, 0.42) * crest * 0.28;
+
+          // Semi-transparent over Mochi's reflection zone so mirrored Mochi & eyes show cleanly
+          float mochiZone = exp(-pow(p.x * 0.75, 2.0) - pow((p.z - 3.2) * 0.55, 2.0));
+          float alpha = mix(0.88, 0.42, mochiZone);
+          alpha = clamp(alpha + coronaRef * 0.65 + crest * 0.22, 0.35, 0.98);
+
+          // Fade smoothly at outer edges
+          alpha *= smoothstep(18.0, 9.0, r);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `
+    });
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(36, 36), waterMat);
+    water.rotation.x = -Math.PI / 2;
+    water.position.y = 0;
+    scene.add(water);
+
+    /* ============================================================
+       6. CURSOR EYE-TRACKING, BLINKING, PARALLAX & ACTION PHYSICS
+       ============================================================ */
+    const pointer = { x: 0, y: 0, lastMove: performance.now() };
+    const gaze = { eyeX: 0, eyeY: 0, bodyX: 0, bodyY: 0, camX: 0, camY: 0 };
+    const physics = {
+      bounceVel: 0,
+      bounceY: 0,
+      squash: 1,
+      pulseAge: 10,
+      pulseAmp: 0,
+      particleBurst: 0,
+      nextBlink: performance.now() + 3200,
+      blinkUntil: 0,
+      isAlive: true,
+      moodEnergy: 1.0
+    };
+
+    window.addEventListener('pointermove', (e) => {
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      pointer.lastMove = performance.now();
+    });
+
+    // Clicking anywhere on canvas sends a subtle water ripple & gentle hop
+    canvas.addEventListener('pointerdown', () => triggerRipple(0.75, 0.07));
+
+    // Hovering bottom actions makes Mochi glance down slightly
+    let hoverBiasY = 0;
+    document.querySelectorAll('.action-trigger').forEach((btn) => {
+      btn.addEventListener('pointerenter', () => { hoverBiasY = -0.35; });
+      btn.addEventListener('pointerleave', () => { hoverBiasY = 0; });
+    });
+
+    function triggerRipple(amp = 0.75, hop = 0.07) {
+      physics.pulseAge = 0;
+      physics.pulseAmp = amp;
+      physics.bounceVel = hop;
+      physics.squash = 0.86;
+      physics.particleBurst = 1.0;
+    }
+
+    /* Hovering bottom actions makes Mochi glance down slightly */
+    let hoverBiasY = 0;
+    document.querySelectorAll('.action-trigger').forEach((btn) => {
+      btn.addEventListener('pointerenter', () => { hoverBiasY = -0.35; });
+      btn.addEventListener('pointerleave', () => { hoverBiasY = 0; });
+    });
+
+    function triggerRipple(amp = 0.75, hop = 0.07) {
+      physics.pulseAge = 0;
+      physics.pulseAmp = amp;
+      physics.bounceVel = hop;
+      physics.squash = 0.86;
+      physics.particleBurst = 1.0;
+    }
+
+    /* ============================================================
+       8. MAIN 60FPS ANIMATION LOOP
+       ============================================================ */
+    let lastTime = performance.now() * 0.001;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const nowMs = performance.now();
+      const t = nowMs * 0.001;
+      const dt = Math.min(t - lastTime, 0.05);
+      lastTime = t;
+
+      // Update shaders
+      skyMat.uniforms.uTime.value = t;
+      coronaMat.uniforms.uTime.value = t;
+      mistMat.uniforms.uTime.value = t;
+      waterMat.uniforms.uTime.value = t;
+
+      const targetPower = physics.isAlive ? (0.45 + 0.55 * physics.moodEnergy) : 0.16;
+      coronaMat.uniforms.uPower.value += (targetPower - coronaMat.uniforms.uPower.value) * 0.05;
+      mistMat.uniforms.uPower.value = coronaMat.uniforms.uPower.value;
+      waterMat.uniforms.uEclipsePower.value = coronaMat.uniforms.uPower.value;
+
+      // Ripple shockwave timer
+      physics.pulseAge += dt;
+      waterMat.uniforms.uPulseAge.value = physics.pulseAge;
+      waterMat.uniforms.uPulseAmp.value = physics.pulseAmp;
+
+      // Gentle idle glance if mouse hasn't moved in 4.5s
+      const idle = (performance.now() - pointer.lastMove) > 4500;
+      const targetX = idle ? Math.sin(t * 0.55) * 0.45 : pointer.x;
+      const targetY = idle ? Math.cos(t * 0.38) * 0.22 : (pointer.y + hoverBiasY);
+
+      // Fast eye glide + slower delayed head follow
+      const eyeSpeed = physics.isAlive ? 0.16 : 0.03;
+      const bodySpeed = physics.isAlive ? 0.05 : 0.02;
+      gaze.eyeX  += (targetX - gaze.eyeX) * eyeSpeed;
+      gaze.eyeY  += (targetY - gaze.eyeY) * eyeSpeed;
+      gaze.bodyX += (targetX - gaze.bodyX) * bodySpeed;
+      gaze.bodyY += (targetY - gaze.bodyY) * bodySpeed;
+
+      // Apply clamped rotations to eye pivot & body
+      mochi.eyeRig.rotation.y = THREE.MathUtils.clamp(gaze.eyeX * 0.48, -0.52, 0.52);
+      mochi.eyeRig.rotation.x = THREE.MathUtils.clamp(-gaze.eyeY * 0.28, -0.32, 0.30);
+
+      mochi.root.rotation.y = gaze.bodyX * 0.24;
+      mochi.root.rotation.x = -gaze.bodyY * 0.12;
+
+      // Natural blinking (or closed eyes when dead)
+      if (!physics.isAlive) {
+        mochi.leftEye.scale.y = 0.08;
+        mochi.rightEye.scale.y = 0.08;
+      } else {
+        if (performance.now() > physics.nextBlink) {
+          physics.blinkUntil = performance.now() + 115;
+          physics.nextBlink = performance.now() + 3400 + Math.random() * 3400;
+        }
+        const blinkScale = performance.now() < physics.blinkUntil ? 0.07 : 1.0;
+        mochi.leftEye.scale.y += (blinkScale - mochi.leftEye.scale.y) * 0.45;
+        mochi.rightEye.scale.y = mochi.leftEye.scale.y;
+      }
+
+      // Hover bob + elastic spring bounce
+      physics.bounceVel -= physics.bounceY * 14.0 * dt;
+      physics.bounceVel *= 0.88;
+      physics.bounceY += physics.bounceVel;
+      physics.squash += (1.0 - physics.squash) * 0.12;
+
+      const hoverBob = physics.isAlive ? Math.sin(t * 1.45 * physics.moodEnergy) * 0.085 : -0.35;
+      mochi.root.position.y = 1.52 + hoverBob + physics.bounceY;
+      mochi.root.scale.set(2 - physics.squash, physics.squash, 2 - physics.squash);
+
+      // Sync mirrored water reflection Mochi (eyes track cursor in water too!)
+      mochiRef.root.position.y = -mochi.root.position.y;
+      mochiRef.root.rotation.copy(mochi.root.rotation);
+      mochiRef.root.scale.set(mochi.root.scale.x, -mochi.root.scale.y, mochi.root.scale.z);
+      mochiRef.eyeRig.rotation.copy(mochi.eyeRig.rotation);
+      mochiRef.leftEye.scale.y = mochi.leftEye.scale.y;
+      mochiRef.rightEye.scale.y = mochi.rightEye.scale.y;
+
+      // Subtle camera parallax for 3D depth
+      gaze.camX += (pointer.x * 0.35 - gaze.camX) * 0.03;
+      gaze.camY += (pointer.y * 0.16 - gaze.camY) * 0.03;
+      camera.position.x = gaze.camX;
+      camera.position.y = 2.2 + gaze.camY;
+      camera.lookAt(0, 1.45, 0);
+
+      // Animate moving ash & gold particles around Mochi
+      physics.particleBurst *= 0.94;
+      [ashParticles, goldParticles].forEach((pts, idx) => {
+        const attr = pts.geometry.attributes.position;
+        const { seeds, minY, maxY } = pts.userData;
+        for (let i = 0; i < attr.count; i++) {
+          const speed = seeds[i * 3] * (1.0 + physics.particleBurst * 2.4);
+          const phase = seeds[i * 3 + 1];
+          const rad   = seeds[i * 3 + 2] + physics.particleBurst * 0.35;
+          let y = attr.getY(i) + speed * dt * (idx === 0 ? 0.55 : 0.85);
+          if (y > maxY) y = minY;
+          const swirl = t * (idx === 0 ? 0.18 : -0.24) + phase;
+          // Gentle mouse breeze drift
+          const x = Math.cos(swirl) * rad + pointer.x * 0.25;
+          const z = Math.sin(swirl) * rad * 0.65 - 0.4;
+          attr.setXYZ(i, x, y, z);
+        }
+        attr.needsUpdate = true;
+      });
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    /* ============================================================
+       9. ASTROLABE DIAL & AWS SERVERLESS BACKEND BRIDGE
+       ============================================================ */
+    const STATE = {
+      apiUrl: localStorage.getItem('tamagotchi_api') || '',
+      pet: { name: 'MOCHI', stage: 'TEEN', hunger: 89, happiness: 100, health: 100, is_alive: true },
+      achievements: [],
+      events: []
+    };
+
+    function updateAstrolabe(hng, hpy, hlt) {
+      const rings = [
+        { arc: 'arcHng', dot: 'dotHng', val: 'valHng', r: 56, rot: -90, v: hng },
+        { arc: 'arcHpy', dot: 'dotHpy', val: 'valHpy', r: 43, rot: -35, v: hpy },
+        { arc: 'arcHlt', dot: 'dotHlt', val: 'valHlt', r: 30, rot:  20, v: hlt }
+      ];
+      rings.forEach(({ arc, dot, val, r, rot, v }) => {
+        const clamped = Math.max(0, Math.min(100, Math.round(v ?? 0)));
+        const circ = 2 * Math.PI * r;
+        document.getElementById(arc).style.strokeDashoffset = circ * (1 - clamped / 100);
+        document.getElementById(val).textContent = clamped;
+
+        const rad = (rot + (clamped / 100) * 360) * (Math.PI / 180);
+        const dotEl = document.getElementById(dot);
+        dotEl.setAttribute('cx', (66 + Math.cos(rad) * r).toFixed(1));
+        dotEl.setAttribute('cy', (74 + Math.sin(rad) * r).toFixed(1));
+      });
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    function applyPetState(data) {
+      const pet = data.pet || data;
+      STATE.pet = pet;
+      if (Array.isArray(data.achievements || pet.achievements)) {
+        STATE.achievements = data.achievements || pet.achievements;
+      }
+      if (Array.isArray(data.events || data.recent_events)) {
+        STATE.events = data.events || data.recent_events;
+      }
+
+      const name = (pet.name || 'MOCHI').toUpperCase();
+      const stage = (pet.stage || 'TEEN').toUpperCase();
+      document.getElementById('brandStage').textContent = `${name} // ${stage}`;
+
+      const hng = pet.hunger ?? 89;
+      const hpy = pet.happiness ?? 100;
+      const hlt = pet.health ?? 100;
+      updateAstrolabe(hng, hpy, hlt);
+
+      physics.isAlive = pet.is_alive !== false && stage !== 'DEAD';
+      physics.moodEnergy = Math.max(0.35, ((hng + hpy + hlt) / 300));
     }
 
     async function fetchState() {
-      return apiRequest('/state');
+      if (!STATE.apiUrl) {
+        document.getElementById('statusDot').classList.add('offline');
+        document.getElementById('statusLabel').textContent = 'LOCAL';
+        applyPetState(STATE.pet);
+        return;
+      }
+      try {
+        const res = await fetch(`${STATE.apiUrl.replace(/\/$/, '')}/state`);
+        if (!res.ok) throw new Error(res.statusText);
+        const data = await res.json();
+        document.getElementById('statusDot').classList.remove('offline');
+        document.getElementById('statusLabel').textContent = 'ONLINE';
+        applyPetState(data);
+      } catch (err) {
+        document.getElementById('statusDot').classList.add('offline');
+        document.getElementById('statusLabel').textContent = 'OFFLINE';
+      }
     }
 
     async function doAction(action) {
-      return apiRequest(`/${action}`, { method: 'POST' });
-    }
+      triggerRipple(action === 'play' ? 1.45 : 1.15, action === 'play' ? 0.18 : 0.10);
 
-    // ============================================================
-    // UI Rendering
-    // ============================================================
-    function renderPet(pet) {
-      // Name & Stage
-      els.petName.textContent = pet.name;
-      els.petStage.textContent = pet.stage_name?.toUpperCase() || pet.stage?.toUpperCase() || 'EGG';
-
-      // Display
-      const display = pet.display || {};
-      els.petEmoji.textContent = display.emoji || '🥚';
-      els.petAscii.textContent = display.ascii || '( o )';
-
-      // Stats
-      const stats = [
-        { key: 'hunger', bar: els.barHunger, val: els.valHunger, statEl: els.statHunger },
-        { key: 'happiness', bar: els.barHappiness, val: els.valHappiness, statEl: els.statHappiness },
-        { key: 'health', bar: els.barHealth, val: els.valHealth, statEl: els.statHealth },
-      ];
-
-      stats.forEach(({ key, bar, val, statEl }) => {
-        const value = pet[key] ?? 0;
-        bar.style.width = `${value}%`;
-        val.textContent = value;
-        statEl.classList.toggle('critical', value <= 25);
-      });
-
-      // Status Banner
-      const banner = els.statusBanner;
-      banner.textContent = pet.status_summary || '';
-      banner.className = 'status-banner';
-      if (!pet.is_alive) banner.classList.add('dead');
-      else if (pet.is_sick || pet.hunger <= 25 || pet.happiness <= 25) banner.classList.add('warning');
-
-      // Buttons
-      const isAlive = pet.is_alive;
-      const isSick = pet.is_sick;
-
-      els.btnFeed.disabled = !isAlive;
-      els.btnPlay.disabled = !isAlive;
-      els.btnMedicate.disabled = !isAlive || !isSick;
-      els.btnRevive.disabled = isAlive;
-
-      // Screen class for scanlines
-      els.screen.classList.toggle('light', document.body.classList.contains('light-theme'));
-    }
-
-    function renderAchievements(pet) {
-      // API returns achievements as detail objects with 'unlocked' property
-      const unlockedIds = new Set(
-        (pet.achievements || [])
-          .filter(a => a.unlocked)
-          .map(a => a.id)
-      );
-      els.achievementGrid.innerHTML = ACHIEVEMENT_DEFS.map(ach => `
-        <div class="achievement ${unlockedIds.has(ach.id) ? 'unlocked' : 'locked'}" title="${ach.desc}">
-          <span class="achievement-icon">${ach.icon}</span>
-          <span class="achievement-name">${ach.name}</span>
-        </div>
-      `).join('');
-    }
-
-    function renderEvents(pet) {
-      const events = (pet.recent_events || []).slice().reverse();
-      if (events.length === 0) {
-        els.eventList.innerHTML = '<div class="event">No events yet...</div>';
+      if (!STATE.apiUrl) {
+        showToast(`${action.toUpperCase()} // PREVIEW`);
         return;
       }
-      els.eventList.innerHTML = events.map(ev => {
-        const time = ev.timestamp ? new Date(ev.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-        return `<div class="event"><span class="event-time">${time}</span>${ev.message}</div>`;
-      }).join('');
-    }
-
-    function renderAll(pet) {
-      STATE.pet = pet;
-      renderPet(pet);
-      renderAchievements(pet);
-      renderEvents(pet);
-    }
-
-    function showToast(message) {
-      els.toast.textContent = message;
-      els.toast.classList.add('show');
-      setTimeout(() => els.toast.classList.remove('show'), 3000);
-    }
-
-    function setApiStatus(text, type = '') {
-      els.apiStatus.textContent = text;
-      els.apiStatus.className = `api-status ${type}`;
-    }
-
-    // ============================================================
-    // Polling
-    // ============================================================
-    async function poll() {
-      if (STATE.isPolling) return;
-      STATE.isPolling = true;
       try {
-        const pet = await fetchState();
-        renderAll(pet);
-        setApiStatus('Connected', 'connected');
-      } catch (e) {
-        setApiStatus(`Error: ${e.message}`, 'error');
-        console.error('Poll error:', e);
-      } finally {
-        STATE.isPolling = false;
+        const res = await fetch(`${STATE.apiUrl.replace(/\/$/, '')}/${action}`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || data.message || res.statusText);
+        showToast(data.message || `${action.toUpperCase()} CONFIRMED`);
+        await fetchState();
+      } catch (err) {
+        showToast(err.message || 'ACTION FAILED');
       }
     }
 
-    function startPolling() {
-      if (STATE.pollInterval) clearInterval(STATE.pollInterval);
-      poll(); // immediate
-      STATE.pollInterval = setInterval(poll, 15000);
-    }
+    document.querySelectorAll('.action-trigger').forEach((btn) => {
+      btn.addEventListener('click', () => doAction(btn.dataset.action));
+    });
 
-    function stopPolling() {
-      if (STATE.pollInterval) clearInterval(STATE.pollInterval);
-      STATE.pollInterval = null;
-    }
+    /* Slide-Out Drawer Logic */
+    const drawer = document.getElementById('drawer');
+    const drawerTitle = document.getElementById('drawerTitle');
+    const drawerBody = document.getElementById('drawerBody');
 
-    // ============================================================
-    // Event Handlers
-    // ============================================================
-    async function handleAction(action) {
-      const btn = els[`btn${action.charAt(0).toUpperCase() + action.slice(1)}`];
-      const originalText = btn.querySelector('.btn-text').textContent;
-      btn.disabled = true;
-      btn.querySelector('.btn-text').textContent = '...';
-
-      try {
-        const result = await doAction(action);
-        if (result.pet) renderAll(result.pet);
-        if (result.new_achievements?.length) {
-          result.new_achievements.forEach(id => {
-            const ach = ACHIEVEMENT_DEFS.find(a => a.id === id);
-            if (ach) showToast(`Achievement unlocked: ${ach.name} ${ach.icon}!`);
-          });
-        }
-        showToast(`${action.charAt(0).toUpperCase() + action.slice(1)} successful!`);
-      } catch (e) {
-        showToast(`Error: ${e.message}`);
-      } finally {
-        btn.disabled = false;
-        btn.querySelector('.btn-text').textContent = originalText;
+    function openDrawer(type) {
+      drawerTitle.textContent = type.toUpperCase();
+      if (type === 'log') {
+        drawerBody.innerHTML = STATE.events.length
+          ? STATE.events.map((e) => `
+              <div class="log-row">
+                <span class="msg">${e.message || e.action || e.event_type || JSON.stringify(e)}</span>
+                <span class="time">${e.timestamp ? new Date(e.timestamp).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : ''}</span>
+              </div>`).join('')
+          : '<p>No events recorded yet.</p>';
+      } else if (type === 'badges') {
+        drawerBody.innerHTML = STATE.achievements.length
+          ? STATE.achievements.map((a) => `
+              <div class="badge-item unlocked">
+                <span>${typeof a === 'string' ? a : (a.name || a.id)}</span>
+                <span class="badge-dot"></span>
+              </div>`).join('')
+          : '<p>No badges unlocked yet.</p>';
+      } else if (type === 'settings') {
+        drawerBody.innerHTML = `
+          <label class="field-label" for="apiInput">API GATEWAY URL</label>
+          <input class="field-input" id="apiInput" type="url" placeholder="https://xxxx.execute-api.ap-south-1.amazonaws.com" value="${STATE.apiUrl}" />
+          <button class="field-save" id="apiSave">SAVE & CONNECT</button>
+        `;
+        document.getElementById('apiSave').addEventListener('click', () => {
+          STATE.apiUrl = document.getElementById('apiInput').value.trim();
+          localStorage.setItem('tamagotchi_api', STATE.apiUrl);
+          showToast('ENDPOINT SAVED');
+          fetchState();
+          drawer.classList.remove('open');
+        });
       }
+      drawer.classList.add('open');
     }
 
-    els.btnFeed.addEventListener('click', () => handleAction('feed'));
-    els.btnPlay.addEventListener('click', () => handleAction('play'));
-    els.btnMedicate.addEventListener('click', () => handleAction('medicate'));
-    els.btnRevive.addEventListener('click', () => handleAction('revive'));
-
-    els.btnSaveApi.addEventListener('click', () => {
-      const url = els.apiUrlInput.value.trim();
-      if (!url) return showToast('Enter an API URL');
-      try {
-        new URL(url); // validate
-      } catch {
-        return showToast('Invalid URL');
-      }
-      STATE.apiBase = url;
-      localStorage.setItem('tamagotchi_api', url);
-      showToast('API URL saved!');
-      startPolling();
+    document.querySelectorAll('[data-drawer]').forEach((el) => {
+      el.addEventListener('click', () => openDrawer(el.dataset.drawer));
     });
+    document.getElementById('drawerClose').addEventListener('click', () => drawer.classList.remove('open'));
 
-    // Load saved API URL
-    const savedApi = localStorage.getItem('tamagotchi_api');
-    if (savedApi) {
-      STATE.apiBase = savedApi;
-      els.apiUrlInput.value = savedApi;
-      startPolling();
-    }
-
-    // Also check query param
-    const urlParams = new URLSearchParams(window.location.search);
-    const paramApi = urlParams.get('api');
-    if (paramApi) {
-      STATE.apiBase = paramApi;
-      els.apiUrlInput.value = paramApi;
-      localStorage.setItem('tamagotchi_api', paramApi);
-      startPolling();
-    }
-
-    // Manual refresh on visibility change
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && STATE.apiBase) poll();
-    });
-
-    // Keyboard shortcuts
-    document.addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT') return;
-      const map = { 'f': 'feed', 'p': 'play', 'm': 'medicate', 'r': 'revive' };
-      if (map[e.key.toLowerCase()]) handleAction(map[e.key.toLowerCase()]);
-    });
+    // Initial load + 15s live polling
+    fetchState();
+    setInterval(fetchState, 15000);
   </script>
 </body>
 </html>
