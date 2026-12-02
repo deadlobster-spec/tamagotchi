@@ -6,6 +6,7 @@
   <title>MOCHI // Serverless Virtual Pet</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+  <link rel="icon" href="data:,">
   <style>
     :root {
       --ink: rgba(240, 236, 228, 0.88);
@@ -488,7 +489,7 @@
     camera.position.set(0, 1.65, 10.5);
     camera.lookAt(0, 1.35, 0);
 
-    /* Lighting — soft overhead-back directional rim + cool moon ambient */
+    /* Lighting -- soft overhead-back directional rim + cool moon ambient */
     scene.add(new THREE.HemisphereLight(0x3a4860, 0x05070a, 0.55));
     const directionalLight = new THREE.DirectionalLight(0xffe6bd, 2.2);
     directionalLight.position.set(0, 7.5, -5.0);
@@ -706,7 +707,7 @@
     function buildMochiRig(isReflection = false) {
       const root = new THREE.Group();
 
-      // Soft flat-bottomed mochi dome geometry — radius 0.62, slightly widened/flattened
+      // Soft flat-bottomed mochi dome geometry -- radius 0.62, slightly widened/flattened
       const geo = new THREE.SphereGeometry(0.62, 42, 32);
       const pos = geo.attributes.position;
       for (let i = 0; i < pos.count; i++) {
@@ -787,12 +788,12 @@
     mochi.root.position.set(0, 1.45, 0);
     scene.add(mochi.root);
 
-    // Note: Reflection handled by planar reflection render target — no duplicate mochiRef needed
+    // Note: Reflection handled by planar reflection render target -- no duplicate mochiRef needed
 
     /* ============================================================
        4. SOFT ROUND PARTICLES (canvas radial gradient texture)
        ============================================================ */
-    // 32x32 radial gradient circle texture
+    // 32 by 32 radial gradient circle texture
     const particleCanvas = document.createElement('canvas');
     particleCanvas.width = 32;
     particleCanvas.height = 32;
@@ -844,7 +845,7 @@
     /* ============================================================
        5. CENTRAL STONE PLINTH, INFINITY BASIN & RIPPLING WATER
        ============================================================ */
-    // Procedural charcoal-basalt stone texture for plinth (256x256 canvas)
+    // Procedural charcoal-basalt stone texture for plinth (256 by 256 canvas)
     const stoneCanvas = document.createElement('canvas');
     stoneCanvas.width = 256;
     stoneCanvas.height = 256;
@@ -900,7 +901,7 @@
     scene.add(backRim, leftRim, rightRim);
 
     // ============================================================
-    // 2. REAL RIPPLING REFLECTIVE WATER (512x512 Planar Reflection)
+    // 2. REAL RIPPLING REFLECTIVE WATER (512 by 512 Planar Reflection)
     // ============================================================
     const reflectRT = new THREE.WebGLRenderTarget(512, 512, {
       minFilter: THREE.LinearFilter,
@@ -981,7 +982,7 @@
           refUV = clamp(refUV, vec2(0.002), vec2(0.998));
           vec4 reflectColor = texture2D(uReflectTexture, refUV);
 
-          // Broken golden eclipse ring reflection aligned around Mochi's water reflection
+          // Broken golden eclipse ring reflection aligned around Mochi water reflection
           vec2 refCoord = vec2(p.x + wave * 0.36, (p.z - 3.65) * 0.72 + wave * 0.18);
           float ringDist = abs(length(refCoord) - 1.42);
           float coronaRef = (exp(-ringDist * 8.0) * 1.05 + exp(-ringDist * 2.4) * 0.28)
@@ -1061,7 +1062,7 @@
 
     
     /* ============================================================
-       8. MAIN 60FPS ANIMATION LOOP
+       8. MAIN 60 FPS ANIMATION LOOP
        ============================================================ */
     let lastTime = performance.now() * 0.001;
 
@@ -1088,7 +1089,7 @@
       waterMat.uniforms.uPulseAge.value = physics.pulseAge;
       waterMat.uniforms.uPulseAmp.value = physics.pulseAmp;
 
-      // Gentle idle glance if mouse hasn't moved in 4.5s
+      // Gentle idle glance if mouse has not moved in 4.5 seconds
       const idle = (performance.now() - pointer.lastMove) > 4500;
       const targetX = idle ? Math.sin(t * 0.55) * 0.45 : pointer.x;
       const targetY = idle ? Math.cos(t * 0.38) * 0.22 : (pointer.y + hoverBiasY);
@@ -1135,7 +1136,7 @@
       mochi.root.position.y = 1.45 + hoverBob + physics.bounceY;
       mochi.root.scale.set(2 - physics.squash, physics.squash, 2 - physics.squash);
 
-      // Subtle camera parallax for 3D depth
+      // Subtle camera parallax for three-D depth
       gaze.camX += (pointer.x * 0.35 - gaze.camX) * 0.03;
       gaze.camY += (pointer.y * 0.16 - gaze.camY) * 0.03;
       camera.position.x = gaze.camX;
@@ -1166,7 +1167,7 @@
       renderer.setRenderTarget(null);
       water.visible = true;
 
-      // Subtle camera parallax for 3D depth
+      // Subtle camera parallax for three-D depth
       gaze.camX += (pointer.x * 0.35 - gaze.camX) * 0.03;
       gaze.camY += (pointer.y * 0.16 - gaze.camY) * 0.03;
       camera.position.x = gaze.camX;
